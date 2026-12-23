@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>航迹</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-skin="ember">
+<p id="noscript">当前是静态预览，按钮不会响应。请在访达里双击 index.html，用 Safari 或 Chrome 打开。</p>
+<header>
+  <div class="brand"><svg viewBox="0 0 34 24" width="34" aria-hidden="true"><path d="M3 20C8 5 22 2 30 7" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="3" cy="20" r="2.2" fill="currentColor"/><circle cx="30" cy="7" r="3.2" fill="var(--acc)"/></svg><h1>航迹</h1></div>
+  <nav id="years" aria-label="按年份筛选"></nav>
+  <div class="who"><input id="nick" aria-label="昵称" maxlength="12"><button id="avatar" aria-label="更换头像"></button></div>
+</header>
+<main>
+  <section class="stage" id="mapcard" aria-label="航线图">
+    <canvas id="map" tabindex="0" aria-label="航线地图，可拖动和缩放"></canvas>
+    <div id="empty" hidden><p>输入第一个航班号，航线会从这里升起</p><button class="btn" id="btnDemo">先看示例</button></div>
+    <div id="tip" role="status" hidden></div>
+  </section>
+
+  <div class="left">
+    <form id="addForm" autocomplete="off">
+      <label for="fno" id="addTitle">航班号</label>
+      <div class="scan"><input id="fno" placeholder="3U3935" autocapitalize="characters" spellcheck="false"></div>
+      <div class="line"><input id="fdate" type="date" aria-label="日期，不记得可以留空"><button class="btn primary" id="btnAdd" type="submit">生成航线</button></div>
+      <p id="msg" role="status"></p>
+      <div class="links"><button type="button" class="link" id="btnManual">手动填写起降地</button><button type="button" class="link" id="btnBatch">批量添加</button></div>
+    </form>
+    <section class="log">
+      <h2 id="logTitle">航班记录</h2>
+      <ol id="list"></ol>
+    </section>
+  </div>
+
+  <section class="right" aria-label="行程统计">
+    <dl>
+      <div class="big"><dt id="lKm"></dt><dd id="km"></dd></div>
+      <div><dt id="lHr"></dt><dd id="hr"></dd></div>
+      <div><dt id="lCt"></dt><dd id="ct"></dd></div>
+    </dl>
+    <div class="orbit"><p>绕地球 <b id="laps"></b> 圈</p><div class="ruler"><i id="gfg"></i></div></div>
+    <div id="tiles" aria-label="足迹"></div>
+    <button id="first" hidden></button>
+  </section>
+
+  <div class="dock">
+    <button class="btn" id="btn3d"></button>
+    <button class="btn" id="btnPlay">回放旅程</button>
+    <button class="btn" id="btnMode"></button>
+    <button class="btn" id="btnShare">分享图</button>
+    <button class="btn" id="btnSkin">光色</button>
+    <button class="btn" id="btnData">备份</button>
+    <span class="zoom"><button class="btn" id="zout" aria-label="缩小">−</button><button class="btn" id="zin" aria-label="放大">+</button><button class="btn" id="zfit">全览</button></span>
+  </div>
+</main>
+<dialog id="dlg"><div id="dlgBody"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<input type="file" id="file" hidden>
+<script src="data/land.js"></script>
+<script src="data/airports.js"></script>
+<script src="map.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
