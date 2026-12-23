@@ -62,7 +62,7 @@ function refresh(refit=true,fresh=[]){
  const ft=shown.find(f=>f.date);$('first').hidden=!ft;
  if(ft){$('first').innerHTML=`记录里的第一程，${ft.date.replaceAll('-','.')}<b>${esc(ft.from.city)} → ${esc(ft.to.city)}</b>`;$('first').onclick=()=>{focusFlight(ft);$('mapcard').scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'center'})}}
  $('logTitle').textContent=tr?'火车记录':'航班记录';$('addTitle').textContent=tr?'车次':'航班号';$('fno').placeholder=tr?'G1234':'3U3935';
- $('btnMode').textContent=tr?'切换为飞机':'切换为火车';$('btnAdd').textContent=tr?'选择起终点':'生成航线';$('btnBatch').hidden=$('btnManual').hidden=tr;
+ $('btnMode').textContent=tr?'切换为飞机':'切换为火车';$('btnAdd').textContent=tr?'选择起终点':'生成航线';$('btnBatch').hidden=$('btnManual').hidden=$('btnPhoto').hidden=tr;
  $('btn3d').textContent=globe?'平面地图':'3D 地球';
  $('list').innerHTML=shown.length?[...shown].reverse().map(f=>`<li><button data-f="${f.id}"><b>${esc(f.from.city)} → ${esc(f.to.city)}</b><small>${esc(f.no||'未填编号')}　${f.date||'日期未填'}</small></button><span><button class="link" data-r="${f.id}" aria-label="调换 ${esc(f.from.city)}到${esc(f.to.city)} 的方向">调换</button><button class="link" data-e="${f.id}" aria-label="编辑 ${esc(f.from.city)}到${esc(f.to.city)}">编辑</button></span></li>`).join(''):'<li><span style="padding:12px 0;color:var(--soft)">还没有记录</span></li>';
  $('empty').hidden=!!shown.length;$('btnDemo').hidden=tr;$('empty').firstElementChild.textContent=tr?'输入车次，记录第一段铁路':'输入第一个航班号，航线会从这里升起';
@@ -200,7 +200,7 @@ $('btnDemo').onclick=()=>{const old=new Set(db.flights.map(f=>f.id)),y=+today().
 /* ---------- 光色与头像 ---------- */
 $('btnSkin').onclick=()=>{open(`<h2>光色</h2><div class="skins">${Object.entries(SKINS).map(([k,n])=>`<button data-skin="${k}">${n}</button>`).join('')}</div><div class="dlg-act">${closeBtn}</div>`);$('dlgBody').querySelector('.skins').onclick=e=>{const k=e.target.dataset.skin;if(k){db.skin=k;save();setSkin()}}};
 $('nick').onchange=()=>{db.nick=$('nick').value.trim()||'旅行者';$('nick').value=db.nick;save();refresh(false)};
-function chooseFile(accept,cb){const f=$('file');f.value='';f.accept=accept;f.onchange=()=>f.files[0]&&cb(f.files[0]);f.click()}
+function chooseFile(accept,cb){const f=$('file');f.value='';f.multiple=false;f.accept=accept;f.onchange=()=>f.files[0]&&cb(f.files[0]);f.click()}
 async function shrink(file,max){const u=URL.createObjectURL(file);try{const i=new Image();i.src=u;await i.decode();const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.max(1,i.width*k);c.height=Math.max(1,i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/png')}finally{URL.revokeObjectURL(u)}}
 $('avatar').onclick=()=>{open(`<h2>头像</h2><p>${acct?'图片会存进你的账号，只有你能看到。':'图片只保存在这个浏览器里。'}</p><div class="dlg-act"><button class="btn primary" id="avUp">上传图片</button><button class="btn" id="avDef">用昵称首字</button>${closeBtn}</div>`);
  $('avUp').onclick=()=>chooseFile('image/*',async f=>{try{const s=await shrink(f,240),old=db.avatar;db.avatar=s;if(!save())db.avatar=old;dlg.close();refresh(false)}catch{toast('这张图片打不开，换一张试试')}});$('avDef').onclick=()=>{db.avatar='';save();dlg.close();refresh(false)}};

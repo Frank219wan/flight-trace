@@ -101,6 +101,15 @@ dialog::backdrop{background:#050606c7}
 .sug{display:grid}
 .sug button{background:none;border:0;text-align:left;padding:8px 12px}
 .sug button:hover{background:var(--hair)}
+.found{list-style:none;max-height:52vh;overflow:auto;border-bottom:1px solid var(--hair)}
+.found li{display:grid;grid-template-columns:24px 1fr;gap:0 12px;align-items:center;border-top:1px solid var(--hair)}
+#dlgBody .found input[type=checkbox]{width:20px;height:20px;min-height:0;padding:0;accent-color:var(--acc)}
+.found li>button{background:none;border:0;padding:10px 0;text-align:left;min-width:0}
+.found li>button:hover b{color:var(--acc)}
+.found b{display:block;font-weight:500;overflow-wrap:anywhere}
+.found small{font-size:14px;color:var(--soft)}
+.found em{font-style:normal;color:var(--acc);margin-left:10px}
+.fix{grid-column:2;display:grid;gap:8px;padding-bottom:12px}
 .rank{list-style:none}
 .rank li{display:grid;grid-template-columns:1fr auto;gap:6px 12px;padding:9px 0}
 .rank i{grid-column:1/-1;height:2px;background:var(--acc);transform-origin:left;animation:grow .7s cubic-bezier(.2,.8,.2,1)}
@@ -129,3 +138,5 @@ dialog::backdrop{background:#050606c7}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 #noscript{position:fixed;z-index:10;inset:auto 0 0;padding:14px 20px;background:var(--acc);color:var(--on);font-weight:500;text-align:center;animation:rise .4s 1.5s both}
+
+@media(max-width:480px){.fix .two{grid-template-columns:1fr}}

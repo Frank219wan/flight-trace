@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="color-scheme" content="dark">
 <title>航迹</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body data-skin="ember">
 <p id="noscript">当前是静态预览，按钮不会响应。请在访达里双击 index.html，用 Safari 或 Chrome 打开。</p>
@@ -28,7 +28,7 @@
       <div class="scan"><input id="fno" placeholder="3U3935" autocapitalize="characters" spellcheck="false"></div>
       <div class="line"><input id="fdate" type="date" aria-label="日期，不记得可以留空"><button class="btn primary" id="btnAdd" type="submit">生成航线</button></div>
       <p id="msg" role="status"></p>
-      <div class="links"><button type="button" class="link" id="btnManual">手动填写起降地</button><button type="button" class="link" id="btnBatch">批量添加</button></div>
+      <div class="links"><button type="button" class="link" id="btnPhoto">截图识别</button><button type="button" class="link" id="btnManual">手动填写起降地</button><button type="button" class="link" id="btnBatch">批量添加</button></div>
     </form>
     <section class="log">
       <h2 id="logTitle">航班记录</h2>
@@ -65,7 +65,8 @@
 <script src="config.js?v=3"></script>
 <script src="assets/supabase.js?v=2.121.0"></script>
 <script src="map.js?v=2"></script>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 <script src="cloud.js?v=3"></script>
+<script src="photo.js?v=1"></script>
 </body>
 </html>
