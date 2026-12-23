@@ -12,13 +12,17 @@ const KEY='candy-routes';
 const okImg=s=>typeof s==='string'&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s);
 function clean(d){ // 本地数据与导入文件都走这里，只留合法字段
  d=d&&typeof d==='object'?d:{};
- return{nick:String(d.nick||'旅行者').slice(0,12),skin:SKINS[d.skin]?d.skin:'ember',avatar:okImg(d.avatar)?d.avatar:'',
+ return{seed:String(d.seed||'').slice(0,20),nick:String(d.nick||'旅行者').slice(0,12),skin:SKINS[d.skin]?d.skin:'ember',avatar:okImg(d.avatar)?d.avatar:'',
   flights:(Array.isArray(d.flights)?d.flights:[]).filter(f=>f&&APS.has(f.from)&&APS.has(f.to)&&f.from!==f.to).map(f=>({id:uid(),no:String(f.no||'').slice(0,12),date:okDate(f.date||'')?f.date||'':'',from:f.from,to:f.to,min:Math.max(1,Math.min(6000,Math.round(+f.min)||est(f.from,f.to,f.mode))),mode:f.mode==='train'?'train':'plane',demo:!!f.demo}))};
 }
 function est(a,b,mode){const d=distKm(APS.get(a),APS.get(b));return Math.round(mode==='train'?d*1.25/220*60+10:d/830*60+24)}
 let raw=null;try{raw=JSON.parse(localStorage.getItem(KEY))}catch{}
 let db=clean(raw);
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch{toast('浏览器存储空间满了，这次改动没有保存。可以换一张小一点的头像。');return false}}
+
+// 补上网站自带的行程：每个版本只补一次，本机改过或删掉的不会被覆盖
+if(window.MY_FLIGHTS&&db.seed!==MY_FLIGHTS.v){const key=f=>f.no+' '+f.date,mine=db.flights.filter(f=>!f.demo),have=new Set(mine.map(key));
+ db.flights=mine.concat(clean({flights:MY_FLIGHTS.flights}).flights.filter(f=>!have.has(key(f))));db.seed=MY_FLIGHTS.v;try{localStorage.setItem(KEY,JSON.stringify(db))}catch{}}
 
 /* ---------- 状态 ---------- */
 let year='all',mode='plane',globe=true,view=null,hits=[],focus=null,play=null,shown=[],shoot=new Map(),tween=null,idleAt=0,sway=null;
@@ -203,7 +207,7 @@ $('avatar').onclick=()=>{open(`<h2>头像</h2><p>图片只保存在这个浏览�
 function download(url,name){const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove()}
 $('btnData').onclick=()=>{open(`<h2>备份与恢复</h2><p>行程只存在这个浏览器里，清除浏览数据会一起清掉，建议偶尔备份。</p><div class="dlg-act"><button class="btn primary" id="dOut">下载备份</button><button class="btn" id="dIn">从备份恢复</button>${closeBtn}</div>`);
  $('dOut').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));download(u,`航迹备份-${today()}.json`);setTimeout(()=>URL.revokeObjectURL(u),2000)};
- $('dIn').onclick=()=>chooseFile('.json,application/json',async f=>{try{const j=JSON.parse(await f.text());if(!Array.isArray(j?.flights))throw 0;const old=db;db=clean(j);if(!save())db=old;setSkin();dlg.close();refresh();toast(`恢复了 ${db.flights.length} 程`,()=>{db=old;save();setSkin();refresh()})}catch{toast('这不是航迹的备份文件')}})};
+ $('dIn').onclick=()=>chooseFile('.json,application/json',async f=>{try{const j=JSON.parse(await f.text());if(!Array.isArray(j?.flights))throw 0;const old=db;db=clean(j);db.seed=window.MY_FLIGHTS?.v||'';if(!save())db=old;setSkin();dlg.close();refresh();toast(`恢复了 ${db.flights.length} 程`,()=>{db=old;save();setSkin();refresh()})}catch{toast('这不是航迹的备份文件')}})};
 
 /* ---------- 分享图 ---------- */
 const loadImg=async s=>{const i=new Image();i.src=s;await i.decode();return i};
