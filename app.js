@@ -2,27 +2,29 @@ const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,
 const regions=new Intl.DisplayNames('zh-CN',{type:'region'}),SHORT={HK:'香港',MO:'澳门',TW:'台湾'},CONT={AS:'亚洲',EU:'欧洲',NA:'北美洲',SA:'南美洲',AF:'非洲',OC:'大洋洲',AN:'南极洲'};
 const cname=c=>{try{return SHORT[c]||regions.of(c)}catch{return c||'未知'}};
 const APS=new Map(AIRPORTS.map(([iata,en,mun,cc,k,lat,lon,zh,zn])=>[iata,{iata,en,mun,cc,k,lat,lon,city:zh||mun||en,name:zn||en}]));
-const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
-const okDate=d=>d===''||(/^\d{4}-\d\d-\d\d$/.test(d)&&!isNaN(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d&&d<=today());
+const today=(add=0)=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4+add*864e5).toISOString().slice(0,10)};
+// slack=1 用于读取已有记录：在东边时区记下的“今天”，到西边打开时可能还是明天
+const okDate=(d,slack=0)=>d===''||(/^\d{4}-\d\d-\d\d$/.test(d)&&!isNaN(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d&&d<=today(slack));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const SKINS={ember:'余烬橙',aurora:'极光绿',violet:'暮光紫',solar:'日冕金'};
 
 /* ---------- 存储 ---------- */
-const KEY='candy-routes';
-const okImg=s=>typeof s==='string'&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s);
+const KEY='candy-routes',ACCT=KEY+'-account',cloudOn=!!(window.CLOUD?.url&&CLOUD.key&&window.supabase);
+const okImg=s=>typeof s==='string'&&s.length<=5e5&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s);
 function clean(d){ // 本地数据与导入文件都走这里，只留合法字段
  d=d&&typeof d==='object'?d:{};
- return{seed:String(d.seed||'').slice(0,20),nick:String(d.nick||'旅行者').slice(0,12),skin:SKINS[d.skin]?d.skin:'ember',avatar:okImg(d.avatar)?d.avatar:'',
-  flights:(Array.isArray(d.flights)?d.flights:[]).filter(f=>f&&APS.has(f.from)&&APS.has(f.to)&&f.from!==f.to).map(f=>({id:uid(),no:String(f.no||'').slice(0,12),date:okDate(f.date||'')?f.date||'':'',from:f.from,to:f.to,min:Math.max(1,Math.min(6000,Math.round(+f.min)||est(f.from,f.to,f.mode))),mode:f.mode==='train'?'train':'plane',demo:!!f.demo}))};
+ const ids=new Set(),keep=id=>{if(typeof id!=='string'||!/^[a-z0-9-]{6,40}$/.test(id)||ids.has(id))id=uid();ids.add(id);return id};
+ return{nick:String(d.nick||'').slice(0,12).replace(/[\ud800-\udbff]$/,'')||'旅行者',skin:SKINS[d.skin]?d.skin:'ember',avatar:okImg(d.avatar)?d.avatar:'',
+  flights:(Array.isArray(d.flights)?d.flights:[]).filter(f=>f&&APS.has(f.from)&&APS.has(f.to)&&f.from!==f.to).map(f=>({id:keep(f.id),no:String(f.no||'').slice(0,12),date:okDate(f.date||'',1)?f.date||'':'',from:f.from,to:f.to,min:Math.max(1,Math.min(6000,Math.round(+f.min)||est(f.from,f.to,f.mode))),mode:f.mode==='train'?'train':'plane',demo:!!f.demo}))};
 }
 function est(a,b,mode){const d=distKm(APS.get(a),APS.get(b));return Math.round(mode==='train'?d*1.25/220*60+10:d/830*60+24)}
-let raw=null;try{raw=JSON.parse(localStorage.getItem(KEY))}catch{}
-let db=clean(raw);
-function save(){try{localStorage.setItem(KEY,JSON.stringify(db));return true}catch{toast('浏览器存储空间满了，这次改动没有保存。可以换一张小一点的头像。');return false}}
-
-// 补上网站自带的行程：每个版本只补一次，本机改过或删掉的不会被覆盖
-if(window.MY_FLIGHTS&&db.seed!==MY_FLIGHTS.v){const key=f=>f.no+' '+f.date,mine=db.flights.filter(f=>!f.demo),have=new Set(mine.map(key));
- db.flights=mine.concat(clean({flights:MY_FLIGHTS.flights}).flights.filter(f=>!have.has(key(f))));db.seed=MY_FLIGHTS.v;try{localStorage.setItem(KEY,JSON.stringify(db))}catch{}}
+// 没登录用 KEY，登录后每个账号各存一份。synced 是上次和云端一致的内容，见 cloud.js
+let cloud=null,acct=null,db,synced;if(cloudOn)try{const a=JSON.parse(localStorage.getItem(ACCT));if(typeof a?.id==='string')acct=a}catch{}
+const storeKey=()=>acct?KEY+':'+acct.id:KEY;
+function load(){let raw=null;try{raw=JSON.parse(localStorage.getItem(storeKey()))}catch{}db=clean(raw);synced=clean(raw?.synced)}
+function persist(){try{localStorage.setItem(storeKey(),JSON.stringify(acct?{...db,synced}:db));return true}catch{toast('浏览器存储空间满了，这次改动没有保存。可以换一张小一点的头像。');return false}}
+function save(){const ok=persist();if(ok)cloud?.changed();return ok}
+load();
 
 /* ---------- 状态 ---------- */
 let year='all',mode='plane',globe=true,view=null,hits=[],focus=null,play=null,shown=[],shoot=new Map(),tween=null,idleAt=0,sway=null;
@@ -51,7 +53,7 @@ function refresh(refit=true,fresh=[]){
  roll('km',km,v=>`${Math.round(v).toLocaleString('en-US')}<small>km</small>`);roll('hr',min,v=>`${v/60|0}<small>时</small>${Math.round(v)%60}<small>分</small>`);roll('ct',shown.length,v=>`${Math.round(v)}<small>次</small>`);roll('laps',laps,v=>v.toFixed(2));
  $('gfg').style.width=(laps?Math.max(2,laps%1*100):0)+'%';
  $('lKm').textContent=word()+'里程';$('lHr').textContent=word()+'时长';$('lCt').textContent=word()+'次数';
- $('nick').value=db.nick;$('avatar').innerHTML=db.avatar?`<img src="${db.avatar}" alt="">`:esc([...db.nick][0]);
+ if(document.activeElement!==$('nick'))$('nick').value=db.nick;$('avatar').innerHTML=db.avatar?`<img src="${db.avatar}" alt="">`:esc([...db.nick][0]);
  const cc=a=>a.cc+a.city;
  const groups={cont:['大洲',count(ends,a=>a.k,a=>CONT[a.k]||a.k)],country:['国家/地区',count(ends,a=>a.cc,a=>cname(a.cc))],city:['城市',count(ends,cc,a=>a.city)],
   airport:tr?['站点',count(ends,cc,a=>a.city)]:['机场',count(ends,a=>a.iata,a=>`${a.name} ${a.iata}`)],route:[tr?'线路':'航线',count(shown,f=>f.from.iata+f.to.iata,f=>`${f.from.city} → ${f.to.city}`)]};
@@ -197,17 +199,17 @@ $('btnDemo').onclick=()=>{const old=new Set(db.flights.map(f=>f.id)),y=+today().
 
 /* ---------- 光色与头像 ---------- */
 $('btnSkin').onclick=()=>{open(`<h2>光色</h2><div class="skins">${Object.entries(SKINS).map(([k,n])=>`<button data-skin="${k}">${n}</button>`).join('')}</div><div class="dlg-act">${closeBtn}</div>`);$('dlgBody').querySelector('.skins').onclick=e=>{const k=e.target.dataset.skin;if(k){db.skin=k;save();setSkin()}}};
-$('nick').onchange=()=>{db.nick=$('nick').value.trim()||'旅行者';save();refresh(false)};
+$('nick').onchange=()=>{db.nick=$('nick').value.trim()||'旅行者';$('nick').value=db.nick;save();refresh(false)};
 function chooseFile(accept,cb){const f=$('file');f.value='';f.accept=accept;f.onchange=()=>f.files[0]&&cb(f.files[0]);f.click()}
 async function shrink(file,max){const u=URL.createObjectURL(file);try{const i=new Image();i.src=u;await i.decode();const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.max(1,i.width*k);c.height=Math.max(1,i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/png')}finally{URL.revokeObjectURL(u)}}
-$('avatar').onclick=()=>{open(`<h2>头像</h2><p>图片只保存在这个浏览器里。</p><div class="dlg-act"><button class="btn primary" id="avUp">上传图片</button><button class="btn" id="avDef">用昵称首字</button>${closeBtn}</div>`);
+$('avatar').onclick=()=>{open(`<h2>头像</h2><p>${acct?'图片会存进你的账号，只有你能看到。':'图片只保存在这个浏览器里。'}</p><div class="dlg-act"><button class="btn primary" id="avUp">上传图片</button><button class="btn" id="avDef">用昵称首字</button>${closeBtn}</div>`);
  $('avUp').onclick=()=>chooseFile('image/*',async f=>{try{const s=await shrink(f,240),old=db.avatar;db.avatar=s;if(!save())db.avatar=old;dlg.close();refresh(false)}catch{toast('这张图片打不开，换一张试试')}});$('avDef').onclick=()=>{db.avatar='';save();dlg.close();refresh(false)}};
 
 /* ---------- 备份 ---------- */
 function download(url,name){const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove()}
-$('btnData').onclick=()=>{open(`<h2>备份与恢复</h2><p>行程只存在这个浏览器里，清除浏览数据会一起清掉，建议偶尔备份。</p><div class="dlg-act"><button class="btn primary" id="dOut">下载备份</button><button class="btn" id="dIn">从备份恢复</button>${closeBtn}</div>`);
+$('btnData').onclick=()=>{open(`<h2>备份与恢复</h2><p>${acct?'行程已存进你的账号。想自己留一份，可以下载备份。':'行程只存在这个浏览器里，清除浏览数据会一起清掉，建议偶尔备份。'}</p><div class="dlg-act"><button class="btn primary" id="dOut">下载备份</button><button class="btn" id="dIn">从备份恢复</button>${closeBtn}</div>`);
  $('dOut').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));download(u,`航迹备份-${today()}.json`);setTimeout(()=>URL.revokeObjectURL(u),2000)};
- $('dIn').onclick=()=>chooseFile('.json,application/json',async f=>{try{const j=JSON.parse(await f.text());if(!Array.isArray(j?.flights))throw 0;const old=db;db=clean(j);db.seed=window.MY_FLIGHTS?.v||'';if(!save())db=old;setSkin();dlg.close();refresh();toast(`恢复了 ${db.flights.length} 程`,()=>{db=old;save();setSkin();refresh()})}catch{toast('这不是航迹的备份文件')}})};
+ $('dIn').onclick=()=>chooseFile('.json,application/json',async f=>{try{const j=JSON.parse(await f.text());if(!Array.isArray(j?.flights))throw 0;const old=db;db=clean(j);if(!save())db=old;setSkin();dlg.close();refresh();toast(`恢复了 ${db.flights.length} 程`,()=>{db=old;save();setSkin();refresh()})}catch{toast('这不是航迹的备份文件')}})};
 
 /* ---------- 分享图 ---------- */
 const loadImg=async s=>{const i=new Image();i.src=s;await i.decode();return i};
