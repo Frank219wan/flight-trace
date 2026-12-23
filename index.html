@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="color-scheme" content="dark">
 <title>航迹</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body data-skin="ember">
 <p id="noscript">当前是静态预览，按钮不会响应。请在访达里双击 index.html，用 Safari 或 Chrome 打开。</p>
@@ -28,7 +28,7 @@
       <div class="scan"><input id="fno" placeholder="3U3935" autocapitalize="characters" spellcheck="false"></div>
       <div class="line"><input id="fdate" type="date" aria-label="日期，不记得可以留空"><button class="btn primary" id="btnAdd" type="submit">生成航线</button></div>
       <p id="msg" role="status"></p>
-      <div class="links"><button type="button" class="link" id="btnPhoto">截图识别</button><button type="button" class="link" id="btnManual">手动填写起降地</button><button type="button" class="link" id="btnBatch">批量添加</button></div>
+      <div class="links"><button type="button" class="link" id="btnPhoto">截图识别</button><button type="button" class="link" id="btnManual">手动填写</button><button type="button" class="link" id="btnBatch">批量添加</button></div>
     </form>
     <section class="log">
       <h2 id="logTitle">航班记录</h2>
@@ -48,15 +48,18 @@
   </section>
 
   <div class="dock">
+    <button class="btn primary" id="btnAddOpen"><svg viewBox="0 0 24 24" width="18" aria-hidden="true"><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>添加</button>
     <button class="btn" id="btn3d"></button>
     <button class="btn" id="btnPlay">回放旅程</button>
     <button class="btn" id="btnMode"></button>
     <button class="btn" id="btnShare">分享图</button>
+    <button class="btn" id="btnMore">更多</button>
     <button class="btn" id="btnSkin">光色</button>
     <button class="btn" id="btnData">备份</button>
     <span class="zoom"><button class="btn" id="zout" aria-label="缩小">−</button><button class="btn" id="zin" aria-label="放大">+</button><button class="btn" id="zfit">全览</button></span>
   </div>
 </main>
+<dialog id="addDlg" aria-labelledby="addHead"><div class="sheet"><h2 id="addHead" tabindex="-1" autofocus>添加航班</h2><button class="link" id="addClose" type="button">关闭</button></div><div id="addSlot"></div></dialog>
 <dialog id="dlg"><div id="dlgBody"></div></dialog>
 <div id="toast" role="status" hidden></div>
 <input type="file" id="file" hidden>
@@ -64,8 +67,8 @@
 <script src="data/airports.js"></script>
 <script src="config.js?v=3"></script>
 <script src="assets/supabase.js?v=2.121.0"></script>
-<script src="map.js?v=2"></script>
-<script src="app.js?v=4"></script>
+<script src="map.js?v=3"></script>
+<script src="app.js?v=5"></script>
 <script src="cloud.js?v=3"></script>
 <script src="photo.js?v=1"></script>
 </body>

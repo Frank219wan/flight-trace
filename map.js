@@ -20,9 +20,22 @@ const landDots=(()=>{
  for(let i=0;i<N;i++){const z=1-(2*i+1)/N,lat=Math.asin(z)/RAD,lon=(i*137.50776405)%360-180;if(d[(Math.min(719,(90-lat)*4|0)*1440+Math.min(1439,(lon+180)*4|0))*4+3]>127)o.push(...vec(lon,lat))}
  return new Float32Array(o)})();
 
+// 去过的国家和地区：轮廓数据到了以后算出哪些点要点亮，平面地图用同一份轮廓填色
+let litKey='',litDots=null,litPath=null;
+function lightUp(codes){
+ const key=window.COUNTRIES?[...codes].sort().join():'';if(key===litKey)return;litKey=key;litDots=litPath=null;if(!key)return;
+ const eq=new Path2D();litPath=new Path2D();
+ for(const cc of codes)for(const r of COUNTRIES[cc]||[]){let x=0,y=0;for(let i=0;i<r.length;i+=2){x+=r[i];y+=r[i+1];const lon=x/20,lat=y/20,m=merc(lon,lat);if(i){eq.lineTo(lon,-lat);litPath.lineTo(...m)}else{eq.moveTo(lon,-lat);litPath.moveTo(...m)}}eq.closePath();litPath.closePath()}
+ const c=document.createElement('canvas');c.width=1440;c.height=720;const g=c.getContext('2d',{willReadFrequently:true});g.setTransform(4,0,0,4,720,360);g.lineWidth=.4;g.fill(eq,'evenodd');g.stroke(eq);
+ const d=g.getImageData(0,0,1440,720).data,D=landDots;litDots=new Uint8Array(D.length/3);
+ for(let i=0;i<litDots.length;i++){const lat=Math.asin(D[i*3+2])/RAD,lon=Math.atan2(D[i*3+1],D[i*3])/RAD;litDots[i]=d[(Math.min(719,(90-lat)*4|0)*1440+Math.min(1439,(lon+180)*4|0))*4+3]>127?1:0}
+}
+
 function distKm(a,b){const s=Math.sin((b.lat-a.lat)*RAD/2)**2+Math.cos(a.lat*RAD)*Math.cos(b.lat*RAD)*Math.sin((b.lon-a.lon)*RAD/2)**2;return 12742*Math.asin(Math.sqrt(Math.min(1,s)))}
 // 同一方向的重复航线合并，次数越多线越亮
-function buildRoutes(fs){const m=new Map();fs.forEach(f=>{const k=f.from.iata+'>'+f.to.iata;let r=m.get(k);if(!r){r={from:f.from,to:f.to,n:0,k,ph:(m.size*.618)%1,sp:Math.max(.13,Math.min(.4,420/Math.max(900,distKm(f.from,f.to))))};m.set(k,r)}r.n++});return[...m.values()]}
+function buildRoutes(fs){const m=new Map();fs.forEach(f=>{const k=f.from.iata+'>'+f.to.iata;let r=m.get(k);if(!r){r={from:f.from,to:f.to,n:0,k,ph:(m.size*.618)%1,sp:Math.max(.13,Math.min(.4,420/Math.max(900,distKm(f.from,f.to))))};m.set(k,r)}r.n++});
+ // 常飞程度 0–1：往返合起来算，只飞过一次的是 0
+ const rs=[...m.values()],pair=r=>r.n+(m.get(r.to.iata+'>'+r.from.iata)?.n||0),most=Math.max(4,...rs.map(pair));rs.forEach(r=>{r.hot=(pair(r)-1)/(most-1)});return rs.sort((a,b)=>a.hot-b.hot)}
 
 function fitFlat(aps,W,H,px,py){
  if(!aps.length)return{x:.8,y:.42,k:Math.max(W*.75,900)};
@@ -33,11 +46,14 @@ function fitFlat(aps,W,H,px,py){
  const k=Math.min((W-2*px)/Math.max(w,.02),(H-2*py)/Math.max(y1-y0,.02),9000);
  return{x:(xs[cut]+w/2)%1,y:(y0+y1)/2,k:Math.max(k,W*.4)};
 }
-function fitGlobe(aps,W,H,px,py){
- const v=[0,0,0],R=Math.max(110,Math.min(W-2*px,H-2*py)/2);aps.forEach(a=>vec(a.lon,a.lat).forEach((c,i)=>v[i]+=c));const L=Math.hypot(...v);
+function fitGlobe(aps,W,H,px,py,max=1.6){
+ let v=[0,0,0];const R=Math.max(110,Math.min(W-2*px,H-2*py)/2);aps.forEach(a=>vec(a.lon,a.lat).forEach((c,i)=>v[i]+=c));const L0=Math.hypot(...v);
+ // 从平均位置出发，逐步靠向最远的机场，得到能把所有机场围在正中的圆心
+ if(L0>.01){v=v.map(x=>x/L0);const ps=aps.map(a=>vec(a.lon,a.lat));for(let i=1;i<200;i++){let w=null,m=2;for(const p of ps){const d=p[0]*v[0]+p[1]*v[1]+p[2]*v[2];if(d<m){m=d;w=p}}v=v.map((x,j)=>x+(w[j]-x)/(i+1));const l=Math.hypot(...v)||1;v=v.map(x=>x/l)}}
+ const L=L0>.01?1:0;
  if(L<.01)return{lon:108,lat:25,r:R};
  const c=v.map(x=>x/L),far=Math.max(...aps.map(a=>Math.acos(Math.max(-1,Math.min(1,vec(a.lon,a.lat).reduce((s,x,i)=>s+x*c[i],0))))));
- return{lon:Math.atan2(c[1],c[0])/RAD,lat:Math.asin(c[2])/RAD,r:Math.min(R*1.45,Math.max(R,R*.78/Math.max(.2,Math.sin(Math.min(far,1.57)))))};
+ return{lon:Math.atan2(c[1],c[0])/RAD,lat:Math.asin(c[2])/RAD,r:Math.min(R*max,Math.max(R,R*.86/Math.max(.2,Math.sin(Math.min(far,1.57)))))};
 }
 function globeProj(v,W,H){
  const a=v.lon*RAD,b=v.lat*RAD,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
@@ -61,16 +77,16 @@ function drawBase(g,o){
   const gp=globeProj(v,W,H),R=v.r;
   let gr=g.createRadialGradient(W/2,H/2,R*.96,W/2,H/2,R*1.16);gr.addColorStop(0,c.acc+'44');gr.addColorStop(.25,c.acc+'16');gr.addColorStop(1,c.acc+'00');g.fillStyle=gr;g.beginPath();g.arc(W/2,H/2,R*1.16,0,TAU);g.fill();
   gr=g.createRadialGradient(W/2-R*.3,H/2-R*.4,R*.1,W/2,H/2,R);gr.addColorStop(0,'#1b1e20');gr.addColorStop(1,'#0d0f10');g.fillStyle=gr;g.beginPath();g.arc(W/2,H/2,R,0,TAU);g.fill();g.strokeStyle=c.acc;g.globalAlpha=.4;g.lineWidth=1;g.stroke();
-  g.fillStyle=c.dot;const a=v.lon*RAD,b=v.lat*RAD,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),D=landDots,s0=Math.max(1,Math.min(3.2,R/230)),bin=[[],[],[]];
-  for(let i=0;i<D.length;i+=3){const d=D[i]*ca+D[i+1]*sa,z=D[i+2]*sb+d*cb;if(z<=.02)continue;const x=W/2+R*(D[i+1]*ca-D[i]*sa),y=H/2-R*(D[i+2]*cb-d*sb);if(x<0||x>W||y<0||y>H)continue;bin[z>.6?2:z>.28?1:0].push(x,y)}
-  bin.forEach((p,j)=>{g.globalAlpha=[.35,.7,1][j];const s=s0*[.7,.9,1][j];for(let i=0;i<p.length;i+=2)g.fillRect(p[i]-s/2,p[i+1]-s/2,s,s)});
+  g.fillStyle=c.dot;const a=v.lon*RAD,b=v.lat*RAD,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),D=landDots,s0=Math.max(1,Math.min(3.2,R/230)),bin=[[],[],[],[],[],[]];
+  for(let i=0;i<D.length;i+=3){const d=D[i]*ca+D[i+1]*sa,z=D[i+2]*sb+d*cb;if(z<=.02)continue;const x=W/2+R*(D[i+1]*ca-D[i]*sa),y=H/2-R*(D[i+2]*cb-d*sb);if(x<0||x>W||y<0||y>H)continue;bin[(z>.6?2:z>.28?1:0)+(litDots?.[i/3]?3:0)].push(x,y)}
+  bin.forEach((p,j)=>{g.fillStyle=j>2?c.acc:c.dot;g.globalAlpha=[.35,.7,1,.3,.55,.72][j];const s=s0*[.7,.9,1][j%3];for(let i=0;i<p.length;i+=2)g.fillRect(p[i]-s/2,p[i+1]-s/2,s,s)});
   if(R>620){g.globalAlpha=.8;g.strokeStyle=c.coast;g.beginPath();for(const ring of landVecs){let pen=false;for(const q of ring){const p=gp(q);if(p[2]<=0||p[0]<-60||p[0]>W+60||p[1]<-60||p[1]>H+60){pen=false;continue}pen?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]);pen=true}}g.stroke()}
   g.globalAlpha=1;
  }else{
   g.lineWidth=1;g.strokeStyle=c.hair;g.globalAlpha=.55;g.beginPath();
   for(let l=-180;l<180;l+=15)for(const q of[-1,0,1]){const x=((l+180)/360+q-v.x)*v.k+W/2;if(x>0&&x<W){g.moveTo(x,0);g.lineTo(x,H)}}
   for(let l=-75;l<=75;l+=15){const y=(merc(0,l)[1]-v.y)*v.k+H/2;g.moveTo(0,y);g.lineTo(W,y)}g.stroke();g.globalAlpha=1;
-  for(const q of[-1,0,1]){const left=(q-v.x)*v.k+W/2;if(left-v.k*.5>W||left+v.k*1.5<0)continue;g.save();g.translate(left,H/2-v.y*v.k);g.scale(v.k,v.k);g.fillStyle=c.land;g.fill(landPath);g.lineWidth=1.1/v.k;g.strokeStyle=c.coast;g.stroke(landPath);g.restore()}
+  for(const q of[-1,0,1]){const left=(q-v.x)*v.k+W/2;if(left-v.k*.5>W||left+v.k*1.5<0)continue;g.save();g.translate(left,H/2-v.y*v.k);g.scale(v.k,v.k);g.fillStyle=c.land;g.fill(landPath);if(litPath){g.save();g.clip(landPath);g.globalAlpha=.13;g.fillStyle=c.acc;g.fill(litPath,'evenodd');g.restore()}g.lineWidth=1.1/v.k;g.strokeStyle=c.coast;g.stroke(landPath);g.restore()}
  }
 }
 function drawMap(ctx,o){
@@ -87,7 +103,7 @@ function drawMap(ctx,o){
   const dim=o.focus&&!o.focus(r),f=curve(r,o),st=o.shoot?.get(r.k);let e=1;
   if(st!==undefined){const p=(o.now-st)/1300;if(p<=0)continue;e=p<1?1-(1-p)**3:1}
   for(const q of copies){
-   trace(f,q,0,e,48);ctx.strokeStyle=c.acc;ctx.globalAlpha=dim?.04:.1;ctx.lineWidth=7;ctx.stroke();ctx.globalAlpha=dim?.14:Math.min(.95,.5+r.n*.1);ctx.lineWidth=1.3;ctx.stroke();
+   trace(f,q,0,e,48);ctx.strokeStyle=c.acc;ctx.globalAlpha=dim?.04:.07+r.hot*.13;ctx.lineWidth=6+r.hot*7;ctx.stroke();ctx.globalAlpha=dim?.14:.5+r.hot*.5;ctx.lineWidth=1.1+r.hot*1.9;ctx.stroke();
    if(e<1)spark(f(e,q),3.4);
    else if(o.still){const p=f(.5,q),p2=f(.52,q);if(p[2]){ctx.save();ctx.globalAlpha=dim?.2:1;ctx.translate(p[0],p[1]);ctx.rotate(Math.atan2(p2[1]-p[1],p2[0]-p[0]));ctx.fillStyle=c.acc2;ctx.beginPath();ctx.moveTo(7,0);ctx.lineTo(-5,-4.5);ctx.lineTo(-5,4.5);ctx.fill();ctx.restore()}}
    else if(!dim){const h=((t*r.sp+r.ph)%1)*1.25;comet(f,q,Math.min(h,1),.25*(h>1?(1.25-h)/.25:1),1);if(h<=1)spark(f(h,q),1.7)}
@@ -100,9 +116,9 @@ function drawMap(ctx,o){
   if(!o.still){const p=(t*.42+i*.29)%1;ctx.globalAlpha=(1-p)*.7*al;ctx.strokeStyle=c.acc;ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(x,y,3+p*(12+Math.min(n,10)*1.3),0,TAU);ctx.stroke()}
   const s=Math.min(5,2.6+n*.2);ctx.globalAlpha=al;ctx.fillStyle=c.acc2;ctx.beginPath();ctx.arc(x,y,s,0,TAU);ctx.fill();hits.push({x,y,a,n,al});boxes.push([x-s,y-s,x+s,y+s]);
  }});
- for(const h of hits){const w=ctx.measureText(h.a.city).width;
+ for(const h of hits){const name=o.codes?h.a.city+' '+h.a.iata:h.a.city,w=ctx.measureText(name).width;
   for(const[lx,ly]of[[h.x+11,h.y],[h.x-11-w,h.y],[h.x-w/2,h.y+17],[h.x-w/2,h.y-17]]){const b=[lx-2,ly-8,lx+w+2,ly+8];if(boxes.some(e=>b[0]<e[2]&&b[2]>e[0]&&b[1]<e[3]&&b[3]>e[1]))continue;
-   boxes.push(b);ctx.globalAlpha=h.al;ctx.lineWidth=4;ctx.strokeStyle=c.bg;ctx.strokeText(h.a.city,lx,ly);ctx.fillStyle=c.ink;ctx.fillText(h.a.city,lx,ly);break}}
+   boxes.push(b);ctx.globalAlpha=h.al;ctx.lineWidth=4;ctx.strokeStyle=c.bg;ctx.strokeText(name,lx,ly);ctx.fillStyle=c.ink;ctx.fillText(name,lx,ly);break}}
  if(o.play?.r)for(const q of copies){const f=curve(o.play.r,o),e=o.play.t;ctx.globalAlpha=.9;ctx.strokeStyle=c.acc;ctx.lineWidth=1.8;trace(f,q,0,e,48);ctx.stroke();comet(f,q,e,.4,1);spark(f(e,q),4)}
  ctx.restore();return hits;
 }
