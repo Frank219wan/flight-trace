@@ -1,7 +1,7 @@
 /* 年度飞行回顾：一页一页自动播放，地球镜头在各页之间连续飞过去，最后生成一张分享图。只统计已经飞过的航班。 */
 const review=(()=>{
  const box=$('rev'),cvs=$('revMap'),g=cvs.getContext('2d'),say=$('revText'),n0=v=>Math.round(v).toLocaleString('en-US'),sum=(l,k)=>l.reduce((s,f)=>s+f[k],0);
- const flown=()=>db.flights.filter(f=>f.mode==='plane'&&f.date&&!isSoon(f)).map(full).sort(byDate);
+ const flown=()=>inOrder(db.flights.filter(f=>f.mode==='plane'&&f.date&&!isSoon(f)).map(full));
  // 选了年份就看那一年，否则看最近飞过的一年
  function pickYear(){const ys=[...new Set(flown().map(f=>f.date.slice(0,4)))].sort();return ys.includes(year)?year:ys.at(-1)}
  function facts(y){

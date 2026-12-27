@@ -73,15 +73,29 @@ cloud=(()=>{
   leaving=true;const k=storeKey();clearTimeout(timer);await sb.auth.signOut({scope:'local'}).catch(()=>{});
   try{localStorage.removeItem(k)}catch{}use(null);leaving=false;dlg.close();toast('已退出登录')}
 
- const ERR={invalid_credentials:'邮箱或密码不对。',user_already_exists:'这个邮箱已经注册过，直接登录就行。',email_exists:'这个邮箱已经注册过，直接登录就行。',weak_password:'密码太简单，换一个长一点的。',signup_disabled:'现在不开放注册，请联系网站主人。',email_not_confirmed:'这个邮箱还没确认，请联系网站主人。',email_address_invalid:'这个邮箱地址用不了，换一个试试。',over_request_rate_limit:'试得太频繁了，过几分钟再来。',over_email_send_rate_limit:'现在没法完成注册，请联系网站主人。'};
+ const ERR={invalid_credentials:'邮箱或密码不对。',user_already_exists:'这个邮箱已经注册过，直接登录就行。',email_exists:'这个邮箱已经注册过，直接登录就行。',weak_password:'密码太简单，换一个长一点的。',signup_disabled:'现在不开放注册，请联系网站主人。',email_not_confirmed:'这个邮箱还没确认，请联系网站主人。',email_address_invalid:'这个邮箱地址用不了，换一个试试。',over_request_rate_limit:'试得太频繁了，过几分钟再来。',over_email_send_rate_limit:'邮件发得太频繁了，过一会儿再试。',otp_expired:'验证码不对，或者已经过期。',same_password:'新密码不能和原来的一样。'};
  function signDlg(up=false,mail=acct?.email||''){
-  open(`<h2>${up?'注册':'登录'}</h2><p>${up?'注册后，手机和电脑会自动同步，别人看不到你的行程。':'登录后只会看到你自己的行程。'}</p><form id="sf"><label for="sMail">邮箱</label><input id="sMail" type="email" required autocomplete="username" value="${esc(mail)}"><label for="sPw">密码${up?'（至少 8 位）':''}</label><input id="sPw" type="password" required ${up?'minlength="8"':''} autocomplete="${up?'new':'current'}-password">${up?'<p>目前不能自助找回密码，请记好。</p>':''}<p id="sMsg" role="alert"></p><div class="dlg-act"><button class="btn primary" id="sGo">${up?'注册':'登录'}</button>${closeBtn}</div></form><button class="link" id="sAlt" style="justify-self:start">${up?'已有账号，去登录':'没有账号，去注册'}</button>`);
+  open(`<h2>${up?'注册':'登录'}</h2><p>${up?'注册后，手机和电脑会自动同步，别人看不到你的行程。':'登录后只会看到你自己的行程。'}</p><form id="sf"><label for="sMail">邮箱</label><input id="sMail" type="email" required autocomplete="username" value="${esc(mail)}"><label for="sPw">密码${up?'（至少 8 位）':''}</label><input id="sPw" type="password" required ${up?'minlength="8"':''} autocomplete="${up?'new':'current'}-password">${up?`<p>${CLOUD.mail?'请填常用的邮箱，忘记密码时要靠它找回。':'目前不能自助找回密码，请记好。'}</p>`:''}<p id="sMsg" role="alert"></p><div class="dlg-act"><button class="btn primary" id="sGo">${up?'注册':'登录'}</button>${closeBtn}</div></form><button class="link" id="sAlt" style="justify-self:start">${up?'已有账号，去登录':'没有账号，去注册'}</button>${!up&&CLOUD.mail?'<button class="link" id="sLost" style="justify-self:start">忘记密码</button>':''}`);
+  if($('sLost'))$('sLost').onclick=()=>lostDlg($('sMail').value);
   $('sAlt').onclick=()=>signDlg(!up,$('sMail').value);
   $('sf').onsubmit=async e=>{e.preventDefault();const go=$('sGo'),msg=$('sMsg'),c={email:$('sMail').value.trim(),password:$('sPw').value};msg.textContent='';go.disabled=true;
    const{data,error}=await(up?sb.auth.signUp(c):sb.auth.signInWithPassword(c)).catch(error=>({error}));go.disabled=false;
    if(error)return msg.textContent=ERR[error.code]||(error.name==='AuthRetryableFetchError'?'暂时连不上服务器，检查一下网络再试。':'没有成功，请稍后再试。');
    if(!data.session)return msg.textContent='注册还没有生效，请联系网站主人。';
    dlg.close();toast(up?'注册好了':'登录好了');enter(data.user)}}
+ // 找回密码：先发验证码到邮箱，再用验证码设新密码
+ const why=error=>ERR[error.code]||(error.name==='AuthRetryableFetchError'?'暂时连不上服务器，检查一下网络再试。':'没有成功，请稍后再试。');
+ function lostDlg(mail){
+  open(`<h2>找回密码</h2><p>填注册时用的邮箱，我们把验证码发过去。</p><form id="lf"><label for="lMail">邮箱</label><input id="lMail" type="email" required autocomplete="username" value="${esc(mail)}"><p id="lMsg" role="alert"></p><div class="dlg-act"><button class="btn primary" id="lGo">发送验证码</button>${closeBtn}</div></form>`);
+  $('lf').onsubmit=async e=>{e.preventDefault();const to=$('lMail').value.trim(),go=$('lGo'),msg=$('lMsg');msg.textContent='';go.disabled=true;
+   const{error}=await sb.auth.resetPasswordForEmail(to).catch(error=>({error}));go.disabled=false;if(!msg.isConnected)return;if(error)return msg.textContent=why(error);codeDlg(to)}}
+ function codeDlg(mail){let who=null; // 验证码只能用一次：验过以后密码没设成，可以直接再设
+  open(`<h2>设置新密码</h2><p>如果 ${esc(mail)} 注册过，几分钟内会收到验证码。没看到的话，找一下垃圾邮件。</p><form id="cf"><label for="cCode">验证码</label><input id="cCode" inputmode="numeric" autocomplete="one-time-code" required pattern="\\s*[0-9]{6,10}\\s*" title="邮件里的数字验证码"><label for="cPw">新密码（至少 8 位）</label><input id="cPw" type="password" required minlength="8" autocomplete="new-password"><p id="cMsg" role="alert"></p><div class="dlg-act"><button class="btn primary" id="cGo">保存并登录</button>${closeBtn}</div></form><button class="link" id="cAgain" style="justify-self:start">没收到，重新发送</button>`);
+  $('cAgain').onclick=()=>lostDlg(mail);
+  $('cf').onsubmit=async e=>{e.preventDefault();const go=$('cGo'),msg=$('cMsg'),token=$('cCode').value.trim(),password=$('cPw').value;msg.textContent='';go.disabled=true;
+   try{if(!who){const{data,error}=await sb.auth.verifyOtp({email:mail,token,type:'recovery'});if(error)throw error;who=data.user;$('cCode').disabled=true}
+    const{error}=await sb.auth.updateUser({password});if(error)throw error;dlg.close();toast('新密码设好了，已经登录');enter(who)}
+   catch(error){msg.textContent=why(error);go.disabled=false}}}
  btn.onclick=()=>{if(!acct||state==='expired')return signDlg();
   const n=dirty(),say={ok:'所有改动都已同步。',sync:'正在同步。',off:`暂时连不上服务器${n?`，有 ${n} 处改动存在本机，连上后会自动上传`:''}。`,setup:'服务器拒绝了这次同步，改动还存在本机。请联系网站主人。'}[state];
   open(`<h2>账号</h2><p>${esc(acct.email)}</p><p>${say}</p><div class="dlg-act"><button class="btn primary" id="aSync">立即同步</button><button class="btn" id="aOut">退出登录</button>${closeBtn}</div>`);

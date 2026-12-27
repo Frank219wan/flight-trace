@@ -32,6 +32,12 @@ const cv=$('map'),ctx=cv.getContext('2d'),calm=matchMedia('(prefers-reduced-moti
 const word=()=>mode==='train'?'乘车':'飞行';
 const full=f=>({...f,from:APS.get(f.from),to:APS.get(f.to),km:distKm(APS.get(f.from),APS.get(f.to))});
 const byDate=(a,b)=>(a.date||'0').localeCompare(b.date||'0');
+// 只记了日期没记时刻，同一天的几程按“上一程到哪、下一程从哪走”接起来
+function inOrder(l){
+ l=[...l].sort(byDate);const out=[],city=a=>a.cc+a.city;
+ for(let i=0;i<l.length;){let j=i;while(j<l.length&&l[j].date===l[i].date)j++;const day=l.slice(i,j);i=j;if(!day[0].date){out.push(...day);continue}
+  while(day.length){const at=out.length?city(out.at(-1).to):'';let k=day.findIndex(f=>city(f.from)===at);if(k<0)k=day.findIndex(f=>!day.some(g=>g!==f&&city(g.to)===city(f.from)));out.push(...day.splice(Math.max(0,k),1))}}
+ return out}
 let pal;const colors=()=>pal??=(()=>{const s=getComputedStyle(document.body);return Object.fromEntries(['bg','ink','soft','hair','land','coast','dot','acc','acc2','panel'].map(k=>[k,s.getPropertyValue('--'+k).trim()]))})();
 function setSkin(){document.body.dataset.skin=db.skin;pal=null;baseKey='';draw()}
 function count(list,key,label){const m=new Map();list.forEach(x=>{const k=key(x);if(!m.has(k))m.set(k,{label:label(x),n:0});m.get(k).n++});return[...m.values()].sort((a,b)=>b.n-a.n)}
@@ -45,8 +51,8 @@ function refresh(refit=true,fresh=[]){
  const every=db.flights.filter(f=>f.mode===mode),inMode=every.filter(f=>!isSoon(f)),ys=[...new Set(inMode.map(f=>f.date.slice(0,4)).filter(Boolean))].sort().reverse(),tr=mode==='train';
  if(year!=='all'&&!ys.includes(year))year='all';
  $('years').innerHTML=['all',...ys].map(y=>`<button data-y="${y}" aria-pressed="${y===year}">${y==='all'?'全部':y}</button>`).join('');
- shown=inMode.filter(f=>year==='all'||f.date.startsWith(year)).map(full).sort(byDate);
- soon=year==='all'?every.filter(isSoon).map(full).sort(byDate):[];
+ shown=inOrder(inMode.filter(f=>year==='all'||f.date.startsWith(year)).map(full));
+ soon=year==='all'?inOrder(every.filter(isSoon).map(full)):[];
  const ends=shown.flatMap(f=>[f.from,f.to]),apm=new Map();ends.forEach(a=>apm.set(a.iata,{a,n:(apm.get(a.iata)?.n||0)+1}));
  visited=new Set(ends.map(a=>a.cc));lightUp(visited);
  // 待出发的画成虚线，不算到访
@@ -286,3 +292,12 @@ function newDay(){let last='';try{last=localStorage.getItem(SEEN)||'';localStora
 newDay();setInterval(newDay,6e4);document.addEventListener('visibilitychange',()=>{if(!document.hidden)newDay()});
 {const s=document.createElement('script');s.src='data/countries.js?v=1';s.onload=()=>{lightUp(visited);draw()};document.head.append(s)} // 轮廓只影响点亮效果，不挡首屏
 $('noscript').remove();
+
+// 网站更新后自动换成新版：手机常把旧页面留在后台，回到页面时核对一次脚本版本号
+{const sig=t=>[...t.matchAll(/(?:src|href)="([\w./-]+\?v=[\w.]+)"/g)].map(m=>m[1]).filter(x=>!x.startsWith('data/countries')).sort().join(),mine=()=>sig([...document.querySelectorAll('script[src],link[href]')].map(e=>`src="${e.getAttribute('src')||e.getAttribute('href')}"`).join(' '));let at=0;
+const busy=()=>dlg.open||addDlg.open||$('rev').open||play||$('fno').value||$('btnAdd').disabled||/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
+const check=async()=>{if(document.hidden||location.protocol==='file:'||Date.now()-at<6e4||busy())return;at=Date.now();
+ try{const res=await fetch('./',{cache:'no-store'});if(!res.ok)return;const now=sig(await res.text());
+  // 同一个新版只自动刷新一次，免得缓存没更新时反复刷新
+  if(!now||now===mine()||sessionStorage.getItem(KEY+'-fresh')===now||busy())return;sessionStorage.setItem(KEY+'-fresh',now);location.reload()}catch{}};
+setTimeout(check,1500);document.addEventListener('visibilitychange',check);addEventListener('pageshow',check);setInterval(check,6e5)}
