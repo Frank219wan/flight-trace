@@ -86,11 +86,38 @@ h3{margin:0;font-size:15px;font-weight:500;color:var(--ink)}
 .pass.soon>button{background:repeating-linear-gradient(115deg,#1b1e20 0 1px,transparent 1px 7px),#101213}
 .pass.soon .hop{background-image:repeating-linear-gradient(90deg,var(--acc) 0 3px,transparent 3px 8px)}
 .pass.soon .stub b{color:var(--acc)}
-#next{display:flex;justify-content:space-between;gap:12px;width:100%;margin-top:18px;padding:9px 12px;background:none;border:1px dashed var(--coast);border-radius:4px;text-align:left}
-#next[hidden]{display:none}
-#next span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--soft)}
-#next b{font-weight:500;color:var(--acc);white-space:nowrap}
-#next:hover{border-color:var(--acc)}
+#next,#recap{display:flex;justify-content:space-between;gap:12px;width:100%;margin-top:18px;padding:9px 12px;background:none;border:1px dashed var(--coast);border-radius:4px;text-align:left}
+#next[hidden],#recap[hidden]{display:none}
+#next span,#recap span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--soft)}
+#next b,#recap b{font-weight:500;color:var(--acc);white-space:nowrap}
+#next:hover,#recap:hover{border-color:var(--acc)}
+#recap{margin:14px 0 6px;border-style:solid;background:linear-gradient(100deg,color-mix(in srgb,var(--acc) 16%,var(--panel)),var(--panel))}
+#recap span{color:var(--ink)}
+/* 年度回顾：全屏，一页一页播放 */
+#rev{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;padding:0;background:var(--bg);overflow:hidden}
+#rev[open]{animation:none}
+#revMap{position:absolute;inset:0 0 0 34%;width:66%;height:100%;-webkit-mask:linear-gradient(90deg,#0000,#000 26%);mask:linear-gradient(90deg,#0000,#000 26%)}
+#revTap{position:absolute;inset:0;cursor:pointer}
+#revBars{position:absolute;inset:18px 24px auto;display:flex;gap:6px;pointer-events:none}
+#revBars i{flex:1;height:2px;background:var(--coast);overflow:hidden}
+#revBars b{display:block;height:100%;background:var(--ink);transform:scaleX(0);transform-origin:left}
+#revBars .done b{transform:none}
+#revClose{position:absolute;right:24px;top:30px;padding:10px 0}
+#revText{position:absolute;left:clamp(24px,7vw,110px);top:50%;width:min(480px,40vw);transform:translateY(-50%);display:grid;gap:12px;pointer-events:none;font-size:18px;color:var(--soft)}
+#revText button{pointer-events:auto}
+#revText h2{font-size:clamp(34px,4.4vw,60px);font-weight:300;line-height:1.2;color:var(--ink);text-wrap:balance}
+#revText .year{font-size:clamp(110px,15vw,220px);font-weight:200;line-height:.95;letter-spacing:-.03em;margin-left:-.05em}
+#revText .num{font-size:clamp(64px,8vw,116px);font-weight:200;line-height:1;letter-spacing:-.02em;white-space:nowrap;font-variant-numeric:tabular-nums}
+#revText small{font-size:22px;font-weight:400;letter-spacing:0;color:var(--soft);margin-left:8px}
+#revText.in>*{animation:rise .8s cubic-bezier(.2,.8,.2,1) both}
+#revText.in>:nth-child(2){animation-delay:.1s}#revText.in>:nth-child(3){animation-delay:.25s}#revText.in>:nth-child(n+4){animation-delay:.4s}
+.bars{display:grid;grid-template-columns:repeat(12,1fr);gap:6px;margin-top:10px;font-size:13px;text-align:center}
+.bars span{display:grid;grid-template-rows:96px auto;align-items:end;gap:5px}
+.bars i{display:block;min-height:2px;background:var(--dot);transform-origin:bottom;animation:up .7s cubic-bezier(.2,.8,.2,1) both}
+.bars .hi{color:var(--acc)}.bars .hi i{background:var(--acc)}
+@keyframes up{from{transform:scaleY(0)}}
+.rev-nav{position:absolute;left:clamp(24px,7vw,110px);bottom:calc(26px + env(safe-area-inset-bottom));display:flex;gap:8px}
+.rev-nav .btn:disabled{opacity:.35}
 .acts{display:flex;gap:20px;padding:2px 14px 6px}
 .acts .link{padding:8px 0}
 #more{width:100%}
@@ -178,6 +205,11 @@ dialog::backdrop{background:#050606c7}
  #btnMore{display:block}
  .log{order:3}#list{overflow:visible}
  #next{order:0;margin:-14px 0 0;position:relative;z-index:2;background:var(--bg)}
+ #recap{order:2;margin:0}
+ #revMap{inset:34% 0 0;width:100%;height:60%;-webkit-mask:linear-gradient(#0000,#000 14%,#000 88%,#0000);mask:linear-gradient(#0000,#000 14%,#000 88%,#0000)}
+ #revText{left:22px;right:22px;width:auto;top:78px;transform:none;gap:8px;font-size:16px}
+ .bars span{grid-template-rows:54px auto}
+ .rev-nav{left:22px;right:22px;bottom:calc(18px + env(safe-area-inset-bottom))}.rev-nav .btn{flex:1}
  .orbit{order:4;margin:8px 0 0}
  #tiles{order:5}
  #first{order:6;margin-top:-22px}

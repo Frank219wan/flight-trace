@@ -69,7 +69,7 @@ function refresh(refit=true,fresh=[]){
  $('logTitle').textContent=tr?'火车记录':'航班记录';$('addTitle').textContent=tr?'车次':'航班号';$('fno').placeholder=tr?'G1234':'3U3935';
  $('btnMode').textContent=tr?'切换为飞机':'切换为火车';$('btnAdd').textContent=tr?'选择起终点':'生成航线';$('btnAddOpen').setAttribute('aria-label',tr?'添加火车':'添加航班');$('addHead').textContent=tr?'添加火车':'添加航班';$('btnBatch').hidden=$('btnManual').hidden=$('btnPhoto').hidden=tr;
  $('btn3d').textContent=globe?'平面地图':'3D 地球';
- paintList();
+ paintList();if(typeof review!=='undefined')review.label();
  $('empty').hidden=!!(shown.length+soon.length);$('btnDemo').hidden=tr;$('empty').firstElementChild.textContent=tr?'输入车次，记录第一段铁路':'输入第一个航班号，航线会从这里升起';
  if(refit||!view)fit();else draw();
 }
@@ -107,7 +107,7 @@ function draw(){if(queued)return;queued=true;requestAnimationFrame(now=>{queued=
  if(cv.width!==pw||cv.height!==ph){cv.width=base.width=pw;cv.height=base.height=ph;baseKey=''}
  const o={W,H,d,view,globe,...scene,colors:colors(),focus,play,shoot,now,still:calm.matches,base},key=JSON.stringify([view,globe,W,H,db.skin,litKey]);
  if(key!==baseKey){baseKey=key;const g=base.getContext('2d');g.setTransform(d,0,0,d,0,0);drawBase(g,o)}
- ctx.setTransform(d,0,0,d,0,0);hits=drawMap(ctx,o);if(!calm.matches&&onScreen&&!document.hidden)draw()})}
+ ctx.setTransform(d,0,0,d,0,0);hits=drawMap(ctx,o);if(!calm.matches&&onScreen&&!document.hidden&&!$('rev').open)draw()})}
 new IntersectionObserver(e=>{onScreen=e.at(-1).isIntersecting;if(onScreen)draw()}).observe(cv);
 document.addEventListener('visibilitychange',()=>draw());calm.addEventListener('change',()=>draw());
 new ResizeObserver(()=>{if(view){tween=null;sway=null;view=target(scene.airports.map(x=>x.a));draw()}}).observe($('mapcard'));
@@ -249,6 +249,10 @@ $('btnData').onclick=()=>{open(`<h2>备份与恢复</h2><p>${acct?'行程已存�
 
 /* ---------- 分享图 ---------- */
 const loadImg=async s=>{const i=new Image();i.src=s;await i.decode();return i};
+function shareDlg(c,title,name){const url=c.toDataURL('image/png');open(`<h2>${title}</h2><img id="shareImg" src="${url}" alt="${title}"><p id="shTip" hidden>也可以长按图片保存。</p><div class="dlg-act"><button class="btn primary" id="shDl">保存图片</button><button class="btn" id="shGo" hidden>发给朋友</button>${closeBtn}</div>`);
+ $('shDl').onclick=()=>download(url,name);$('shTip').hidden=!matchMedia('(pointer:coarse)').matches;
+ // 手机上可以直接调出系统的分享面板
+ c.toBlob(b=>{const f=b&&new File([b],name,{type:'image/png'}),go=$('shGo');if(!go||!f||!navigator.canShare?.({files:[f]}))return;go.hidden=false;go.onclick=()=>navigator.share({files:[f]}).catch(()=>{})})}
 $('btnShare').onclick=async()=>{
  if(!shown.length)return toast(soon.length?'还没有飞过的行程，飞完再来生成':'先添加一段行程，才能生成分享图');
  try{await Promise.all(['200 40px Saira','500 40px Saira'].map(f=>document.fonts.load(f,'0')));
@@ -266,7 +270,7 @@ $('btnShare').onclick=async()=>{
  const pairs=new Map();shown.forEach(f=>{const e=[f.from,f.to].sort((a,b)=>a.iata<b.iata?-1:1),k=e[0].iata+e[1].iata,p=pairs.get(k)||{e,n:0};p.n++;pairs.set(k,p)});const top=[...pairs.values()].sort((a,b)=>b.n-a.n).slice(0,3);
  g.fillStyle=k.coast;g.fillRect(70,1520,W-140,2);T(mode==='train'?'常走的线路':'常飞的航线',70,1576,'400 30px',k.soft);
  top.forEach((p,i)=>{const y=1636+i*56,[a,b]=p.e,tr=mode==='train';let x=70;if(!tr){T(a.iata,x,y,'500 38px',k.ink);T(b.iata,x+138,y,'500 38px',k.ink);g.strokeStyle=k.acc;g.lineWidth=3;g.beginPath();g.moveTo(x+84,y-13);g.lineTo(x+124,y-13);g.stroke();x+=250}T(`${a.city} – ${b.city}`,x,y,'400 32px',tr?k.ink:k.soft,480);g.textAlign='right';T(p.n+' 次',W-70,y,'400 34px',i?k.ink:k.acc);g.textAlign='left'});
- const url=c.toDataURL('image/png');open(`<h2>分享图</h2><img id="shareImg" src="${url}" alt="航线分享图"><div class="dlg-act"><button class="btn primary" id="shDl">保存图片</button>${closeBtn}</div>`);$('shDl').onclick=()=>download(url,`航迹-${today()}.png`);
+ shareDlg(c,'分享图',`航迹-${today()}.png`);
  }catch(e){console.error(e);toast('分享图没有生成成功，请再试一次')}
 };
 
