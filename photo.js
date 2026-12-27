@@ -57,8 +57,9 @@ const photo=(()=>{
   const dates=[],anchors=[];
   lines.forEach((l,i)=>{const d=dateIn(l.text);if(d){let y=d[0]||l.year;for(let j=i+1;!y&&lines[j]&&lines[j].y-l.y<l.h*3;j++)y=lines[j].text.match(/(?<!\d)20[0-4]\d(?!\d)/)?.[0];dates.push({y:l.y,d:[y,d[1],d[2]]})}
    const no=flightNo(l.text.replace(/20\d\d[-/.年]\d{1,2}[-/.月]\d{1,2}/g,' '));if(no)anchors.push({no,y:l.y,h:l.h})});
-  // 没写年份的，取不晚于今天的最近一次
-  for(const x of dates){if(!x.d[0]){x.guess=true;const y=+today().slice(0,4);x.d[0]=join([y,x.d[1],x.d[2]])<=today()?y:y-1}x.s=join(x.d)}
+  // 没写年份的，取不晚于今天的最近一次；待出行的截图取今天以后最近的一次
+  const ahead=lines.some(l=>/待出行|未出行|待出发|即将出行|去值机|办理值机/.test(flat(l.text)));
+  for(const x of dates){if(!x.d[0]){x.guess=true;const y=+today().slice(0,4);const s=join([y,x.d[1],x.d[2]]);x.d[0]=ahead?(s>=today()?y:y+1):s<=today()?y:y-1}x.s=join(x.d)}
   // 列表按时间排列：只有某一条的年份让顺序断掉时，按上下两条改正
   const up=dates.slice(1).filter((x,i)=>x.s>dates[i].s).length,sign=up*2>dates.length-1?1:-1,ok=(a,b)=>!a||!b||a.s===b.s||(a.s<b.s?1:-1)===sign;
   dates.forEach((x,i)=>{const p=dates[i-1],n=dates[i+1];if(dates.length<3||ok(p,x)&&ok(x,n))return;for(const y of[p,n].filter(Boolean).map(q=>q.d[0])){const s=join([y,x.d[1],x.d[2]]),t={s};if(ok(p,t)&&ok(t,n)){x.s=s;return}}});
@@ -67,7 +68,7 @@ const photo=(()=>{
    const day=dates.findLast(x=>x.y<=a.y+a.h)||dates.find(x=>x.y>lo&&x.y<hi),stops=[];
    for(const l of body){const m=l.text.match(/(?<!\d)([01]\d|2[0-3])[:：]\s?([0-5]\d)?/);if(!m)continue;const p=place(l.text.slice(m.index+m[0].length));if(p)stops.push({...p,t:m[2]?m[1]*60+ +m[2]:null})}
    if(stops.length<2){stops.length=0;for(const l of body)for(const s of l.text.split(/→|->|—|－|至|\s{2,}|\s-\s/)){const p=place(s);if(p&&stops.at(-1)?.iata!==p.iata)stops.push(p)}}
-   const[f,t]=stops,date=day&&okDate(day.s,9999)?day.s:'';
+   const[f,t]=stops,date=day&&okDate(day.s)?day.s:'';
    return{no:a.no,date,guess:!!day?.guess,same:!!day&&day.y<a.y-a.h*2&&anchors.some((b,j)=>j<i&&b.y>=day.y-a.h),from:t?f.iata:'',to:t?t.iata:'',sure:!!t&&f.sure&&t.sure,min:t&&f.iata!==t.iata?minutes(f.iata,t.iata,f.t,t.t):0,gone:body.some(l=>/退票|已取消|已改签/.test(flat(l.text)))}}).map(r=>r.from===r.to?{...r,from:'',to:''}:r)}
 
  // 几张截图常有重叠：同一航班同一天只留信息最全的一条
@@ -85,12 +86,12 @@ const photo=(()=>{
  function review({rows,bad},n){
   if(!rows.length)return open(`<h2>没有认出航班</h2><p>${bad===n?'图片打不开，换成 JPG 或 PNG 截图试试。':'截图里要能看清航班号、日期和起降机场。航旅纵横“已结束”列表那种截图效果最好。'}</p><div class="dlg-act"><button class="btn primary" id="pAgain">重新选图</button>${closeBtn}</div>`),$('pAgain').onclick=pick;
   const have=new Set(db.flights.filter(f=>!f.demo).map(f=>f.no+' '+f.date));
-  const state=r=>!r.from||!r.to?['缺起降地，点开补上',0]:r.from===r.to?['出发和到达相同，点开改一下',0]:r.date>today()?['还没飞，飞完再加',0]:have.has(r.no+' '+r.date)?['已经在记录里',1]:r.gone?['像是退票或取消的',1]:!r.date?['没认出日期，点开补上',1]:r.guess?['没看清年份，请核对',2]:r.same?['日期按上一趟填的，请核对',2]:r.looked?['航线按航班号查的，请核对',2]:!r.sure?['机场请核对',2]:['',2];
+  const state=r=>!r.from||!r.to?['缺起降地，点开补上',0]:r.from===r.to?['出发和到达相同，点开改一下',0]:have.has(r.no+' '+r.date)?['已经在记录里',1]:r.gone?['像是退票或取消的',1]:!r.date?['没认出日期，点开补上',1]:r.guess?['没看清年份，请核对',2]:r.same?['日期按上一趟填的，请核对',2]:r.looked?['航线按航班号查的，请核对',2]:!r.sure?['机场请核对',2]:r.date>today()?['还没飞，会放进待出发',2]:['',2];
   for(const r of rows)r.on=state(r)[1]===2;
   open(`<h2>认出 ${rows.length} 趟航班</h2><p>请和截图对一下，点某一趟可以修改。</p><ol class="found" id="pList"></ol>${bad?`<p>有 ${bad} 张图片打不开，已跳过。</p>`:''}<p id="pMsg" role="alert"></p><div class="dlg-act"><button class="btn primary" id="pSave"></button>${closeBtn}</div>`);
   const L=$('pList');let openAt=-1;
   const button=()=>{const k=rows.filter(r=>r.on).length;$('pSave').textContent=k?`添加这 ${k} 趟`:'没有选中的';$('pSave').disabled=!k};
-  const paint=()=>{L.innerHTML=rows.map((r,i)=>{const[s,lv]=state(r);return`<li><input type="checkbox" data-c="${i}" aria-label="添加 ${esc(r.no)}" ${r.on?'checked':''} ${lv?'':'disabled'}><button type="button" data-o="${i}" aria-expanded="${i===openAt}"><b>${r.from||r.to?`${esc(APS.get(r.from)?.name||'？')} → ${esc(APS.get(r.to)?.name||'？')}`:'起降地没认出来'}</b><small>${esc(r.no)}　${r.date||'日期未填'}${s?`<em>${s}</em>`:''}</small></button>${i===openAt?`<div class="fix"><div class="two"><input id="fNo" aria-label="航班号" maxlength="8" value="${esc(r.no)}"><input id="fDay" type="date" aria-label="日期" max="${today()}" value="${r.date}"></div><div class="two"><input id="f_from" aria-label="出发机场" placeholder="出发" value="${esc(label(r.from))}"><input id="f_to" aria-label="到达机场" placeholder="到达" value="${esc(label(r.to))}"></div><div class="sug" id="fSug"></div></div>`:''}</li>`}).join('');button();if(openAt<0)return;
+  const paint=()=>{L.innerHTML=rows.map((r,i)=>{const[s,lv]=state(r);return`<li><input type="checkbox" data-c="${i}" aria-label="添加 ${esc(r.no)}" ${r.on?'checked':''} ${lv?'':'disabled'}><button type="button" data-o="${i}" aria-expanded="${i===openAt}"><b>${r.from||r.to?`${esc(APS.get(r.from)?.name||'？')} → ${esc(APS.get(r.to)?.name||'？')}`:'起降地没认出来'}</b><small>${esc(r.no)}　${r.date||'日期未填'}${s?`<em>${s}</em>`:''}</small></button>${i===openAt?`<div class="fix"><div class="two"><input id="fNo" aria-label="航班号" maxlength="8" value="${esc(r.no)}"><input id="fDay" type="date" aria-label="日期" max="${today(AHEAD)}" value="${r.date}"></div><div class="two"><input id="f_from" aria-label="出发机场" placeholder="出发" value="${esc(label(r.from))}"><input id="f_to" aria-label="到达机场" placeholder="到达" value="${esc(label(r.to))}"></div><div class="sug" id="fSug"></div></div>`:''}</li>`}).join('');button();if(openAt<0)return;
    const r=rows[openAt],redo=()=>{r.on=state(r)[1]===2;paint()};
    $('fNo').onchange=e=>{const v=normNo(e.target.value);if(validNo(v))r.no=v;redo()};$('fDay').onchange=e=>{r.date=okDate(e.target.value)?e.target.value:'';r.guess=r.same=false;redo()};
    for(const k of['from','to'])$('f_'+k).oninput=e=>{$('fSug').innerHTML=search(e.target.value).map(a=>`<button type="button" data-k="${k}" data-a="${a.iata}">${esc(label(a.iata))}，${esc(cname(a.cc))}</button>`).join('')};

@@ -83,6 +83,14 @@ h3{margin:0;font-size:15px;font-weight:500;color:var(--ink)}
 .stub small{font-size:13px;color:var(--soft)}
 .no{padding:0 14px 9px;font-size:13px;color:var(--soft)}
 .pass.on .port b{color:var(--acc)}
+.pass.soon>button{background:repeating-linear-gradient(115deg,#1b1e20 0 1px,transparent 1px 7px),#101213}
+.pass.soon .hop{background-image:repeating-linear-gradient(90deg,var(--acc) 0 3px,transparent 3px 8px)}
+.pass.soon .stub b{color:var(--acc)}
+#next{display:flex;justify-content:space-between;gap:12px;width:100%;margin-top:18px;padding:9px 12px;background:none;border:1px dashed var(--coast);border-radius:4px;text-align:left}
+#next[hidden]{display:none}
+#next span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--soft)}
+#next b{font-weight:500;color:var(--acc);white-space:nowrap}
+#next:hover{border-color:var(--acc)}
 .acts{display:flex;gap:20px;padding:2px 14px 6px}
 .acts .link{padding:8px 0}
 #more{width:100%}
@@ -169,6 +177,7 @@ dialog::backdrop{background:#050606c7}
  #btn3d,#btnMode,#btnSkin,#btnData,.zoom{display:none}
  #btnMore{display:block}
  .log{order:3}#list{overflow:visible}
+ #next{order:0;margin:-14px 0 0;position:relative;z-index:2;background:var(--bg)}
  .orbit{order:4;margin:8px 0 0}
  #tiles{order:5}
  #first{order:6;margin-top:-22px}

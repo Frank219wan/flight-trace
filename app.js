@@ -3,8 +3,8 @@ const regions=new Intl.DisplayNames('zh-CN',{type:'region'}),SHORT={HK:'香港',
 const cname=c=>{try{return SHORT[c]||regions.of(c)}catch{return c||'未知'}};
 const APS=new Map(AIRPORTS.map(([iata,en,mun,cc,k,lat,lon,zh,zn])=>[iata,{iata,en,mun,cc,k,lat,lon,city:zh||mun||en,name:zn||en}]));
 const today=(add=0)=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4+add*864e5).toISOString().slice(0,10)};
-// slack=1 用于读取已有记录：在东边时区记下的“今天”，到西边打开时可能还是明天
-const okDate=(d,slack=0)=>d===''||(/^\d{4}-\d\d-\d\d$/.test(d)&&!isNaN(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d&&d<=today(slack));
+// 日期可以是将来的：晚于今天的算“待出发”，到了那天自动计入里程。航司最多提前一年左右卖票，再远多半是填错了
+const AHEAD=400,FAR='日期太远了，检查一下年份。',okDate=d=>d===''||(/^\d{4}-\d\d-\d\d$/.test(d)&&!isNaN(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d&&d<=today(AHEAD)),isSoon=f=>f.date>today(),daysTo=d=>Math.round((Date.parse(d)-Date.parse(today()))/864e5),wait=d=>{const n=daysTo(d);return n===1?'明天出发':n===2?'后天出发':`还有 ${n} 天`};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const SKINS={ember:'余烬橙',aurora:'极光绿',violet:'暮光紫',solar:'日冕金'};
 
@@ -15,7 +15,7 @@ function clean(d){ // 本地数据与导入文件都走这里，只留合法字�
  d=d&&typeof d==='object'?d:{};
  const ids=new Set(),keep=id=>{if(typeof id!=='string'||!/^[a-z0-9-]{6,40}$/.test(id)||ids.has(id))id=uid();ids.add(id);return id};
  return{nick:String(d.nick||'').slice(0,12).replace(/[\ud800-\udbff]$/,'')||'旅行者',skin:SKINS[d.skin]?d.skin:'ember',avatar:okImg(d.avatar)?d.avatar:'',
-  flights:(Array.isArray(d.flights)?d.flights:[]).filter(f=>f&&APS.has(f.from)&&APS.has(f.to)&&f.from!==f.to).map(f=>({id:keep(f.id),no:String(f.no||'').slice(0,12),date:okDate(f.date||'',1)?f.date||'':'',from:f.from,to:f.to,min:Math.max(1,Math.min(6000,Math.round(+f.min)||est(f.from,f.to,f.mode))),mode:f.mode==='train'?'train':'plane',demo:!!f.demo}))};
+  flights:(Array.isArray(d.flights)?d.flights:[]).filter(f=>f&&APS.has(f.from)&&APS.has(f.to)&&f.from!==f.to).map(f=>({id:keep(f.id),no:String(f.no||'').slice(0,12),date:okDate(f.date||'')?f.date||'':'',from:f.from,to:f.to,min:Math.max(1,Math.min(6000,Math.round(+f.min)||est(f.from,f.to,f.mode))),mode:f.mode==='train'?'train':'plane',demo:!!f.demo}))};
 }
 function est(a,b,mode){const d=distKm(APS.get(a),APS.get(b));return Math.round(mode==='train'?d*1.25/220*60+10:d/830*60+24)}
 // 没登录用 KEY，登录后每个账号各存一份。synced 是上次和云端一致的内容，见 cloud.js
@@ -27,7 +27,7 @@ function save(){const ok=persist();if(ok)cloud?.changed();return ok}
 load();
 
 /* ---------- 状态 ---------- */
-let year='all',mode='plane',globe=true,view=null,hits=[],focus=null,play=null,shown=[],shoot=new Map(),tween=null,idleAt=0,sway=null;
+let year='all',mode='plane',globe=true,view=null,hits=[],focus=null,play=null,shown=[],soon=[],shoot=new Map(),tween=null,idleAt=0,sway=null;
 const cv=$('map'),ctx=cv.getContext('2d'),calm=matchMedia('(prefers-reduced-motion:reduce)');
 const word=()=>mode==='train'?'乘车':'飞行';
 const full=f=>({...f,from:APS.get(f.from),to:APS.get(f.to),km:distKm(APS.get(f.from),APS.get(f.to))});
@@ -42,14 +42,17 @@ function roll(id,to,fmt){const el=$(id),from=el._v||0;cancelAnimationFrame(el._r
 
 function refresh(refit=true,fresh=[]){
  stopPlay();focus=null;$('tip').hidden=true;
- const inMode=db.flights.filter(f=>f.mode===mode),ys=[...new Set(inMode.map(f=>f.date.slice(0,4)).filter(Boolean))].sort().reverse(),tr=mode==='train';
+ const every=db.flights.filter(f=>f.mode===mode),inMode=every.filter(f=>!isSoon(f)),ys=[...new Set(inMode.map(f=>f.date.slice(0,4)).filter(Boolean))].sort().reverse(),tr=mode==='train';
  if(year!=='all'&&!ys.includes(year))year='all';
  $('years').innerHTML=['all',...ys].map(y=>`<button data-y="${y}" aria-pressed="${y===year}">${y==='all'?'全部':y}</button>`).join('');
  shown=inMode.filter(f=>year==='all'||f.date.startsWith(year)).map(full).sort(byDate);
+ soon=year==='all'?every.filter(isSoon).map(full).sort(byDate):[];
  const ends=shown.flatMap(f=>[f.from,f.to]),apm=new Map();ends.forEach(a=>apm.set(a.iata,{a,n:(apm.get(a.iata)?.n||0)+1}));
  visited=new Set(ends.map(a=>a.cc));lightUp(visited);
- scene={routes:buildRoutes(shown),airports:[...apm.values()].sort((a,b)=>b.n-a.n)};
- shoot=new Map();const t0=performance.now()+(refit?700:0);let i=0;if(!calm.matches)shown.filter(f=>fresh.includes(f.id)).forEach(f=>{const k=f.from.iata+'>'+f.to.iata;if(!shoot.has(k))shoot.set(k,t0+i++*140)});
+ // 待出发的画成虚线，不算到访
+ soon.forEach(f=>[f.from,f.to].forEach(a=>{if(!apm.has(a.iata))apm.set(a.iata,{a,n:0})}));
+ scene={routes:buildRoutes(soon).map(r=>({...r,k:'~'+r.k,hot:0,soon:true})).concat(buildRoutes(shown)),airports:[...apm.values()].sort((a,b)=>b.n-a.n)};
+ shoot=new Map();const t0=performance.now()+(refit?700:0);let i=0;if(!calm.matches)[...shown,...soon].filter(f=>fresh.includes(f.id)).forEach(f=>{const k=(isSoon(f)?'~':'')+f.from.iata+'>'+f.to.iata;if(!shoot.has(k))shoot.set(k,t0+i++*140)});
  const km=shown.reduce((s,f)=>s+f.km,0),min=shown.reduce((s,f)=>s+f.min,0),laps=km/40075;
  roll('km',km,v=>`${Math.round(v).toLocaleString('en-US')}<small>km</small>`);roll('hr',min,v=>`${v/60|0}<small>时</small>${Math.round(v)%60}<small>分</small>`);roll('ct',shown.length,v=>`${Math.round(v)}<small>次</small>`);roll('laps',laps,v=>v.toFixed(2));
  $('gfg').style.width=(laps?Math.max(2,laps%1*100):0)+'%';
@@ -62,21 +65,23 @@ function refresh(refit=true,fresh=[]){
  $('tiles').onclick=e=>{const b=e.target.closest('.tile');if(b)rankDlg(...groups[b.dataset.k])};
  const ft=shown.find(f=>f.date);$('first').hidden=!ft;
  if(ft){$('first').innerHTML=`记录里的第一程，${ft.date.replaceAll('-','.')}<b>${esc(ft.from.city)} → ${esc(ft.to.city)}</b>`;$('first').onclick=()=>{focusFlight(ft);toMap()}}
+ const nx=soon[0];$('next').hidden=!nx;if(nx){$('next').innerHTML=`<span>下一程　${esc(nx.from.city)} → ${esc(nx.to.city)}</span><b>${wait(nx.date)}</b>`;$('next').onclick=()=>{focusFlight(nx);toMap()}}
  $('logTitle').textContent=tr?'火车记录':'航班记录';$('addTitle').textContent=tr?'车次':'航班号';$('fno').placeholder=tr?'G1234':'3U3935';
  $('btnMode').textContent=tr?'切换为飞机':'切换为火车';$('btnAdd').textContent=tr?'选择起终点':'生成航线';$('btnAddOpen').setAttribute('aria-label',tr?'添加火车':'添加航班');$('addHead').textContent=tr?'添加火车':'添加航班';$('btnBatch').hidden=$('btnManual').hidden=$('btnPhoto').hidden=tr;
  $('btn3d').textContent=globe?'平面地图':'3D 地球';
  paintList();
- $('empty').hidden=!!shown.length;$('btnDemo').hidden=tr;$('empty').firstElementChild.textContent=tr?'输入车次，记录第一段铁路':'输入第一个航班号，航线会从这里升起';
+ $('empty').hidden=!!(shown.length+soon.length);$('btnDemo').hidden=tr;$('empty').firstElementChild.textContent=tr?'输入车次，记录第一段铁路':'输入第一个航班号，航线会从这里升起';
  if(refit||!view)fit();else draw();
 }
 /* ---------- 航班记录：按月份分组的登机牌 ---------- */
 const small=matchMedia('(max-width:1000px)'),WEEK='日一二三四五六',FEW=6;let picked='',allShown=false;
 function paintList(){
  const all=[...shown].reverse(),list=small.matches&&!allShown&&all.length>FEW+2?all.slice(0,FEW):all,n=new Map();all.forEach(f=>{const m=f.date.slice(0,7);n.set(m,(n.get(m)||0)+1)});let last=null;
- $('list').innerHTML=list.map(f=>{
-  const m=f.date.slice(0,7),tr=f.mode==='train',head=m===last?'':`<li class="month"><h3>${m?`${m.slice(0,4)} 年 ${+m.slice(5)} 月`:'日期未填'}</h3><span>${n.get(m)} 趟</span></li>`,on=f.id===picked;last=m;
-  const end=a=>`<span class="port"><b>${esc(tr?a.city:a.iata)}</b>${tr?'':`<small>${esc(a.city)}</small>`}</span>`;
-  return`${head}<li class="pass${on?' on':''}"><button data-f="${f.id}" aria-expanded="${on}" aria-label="${esc(`${f.from.city}到${f.to.city}，${f.no||'未填编号'}，${f.date||'日期未填'}`)}"><span class="trip">${end(f.from)}<i class="hop"></i>${end(f.to)}</span><span class="stub"><b>${f.date?+f.date.slice(8):'–'}</b><small>${f.date?'周'+WEEK[new Date(f.date).getUTCDay()]:''}</small></span><span class="no">${esc(f.no||'未填编号')}　${Math.round(f.km).toLocaleString('en-US')} km</span></button>${on?`<div class="acts">${small.matches?`<button class="link" data-m="${f.id}">看航线</button>`:''}<button class="link" data-r="${f.id}">调换方向</button><button class="link" data-e="${f.id}">编辑</button></div>`:''}</li>`}).join('')
+ const port=f=>a=>`<span class="port"><b>${esc(f.mode==='train'?a.city:a.iata)}</b>${f.mode==='train'?'':`<small>${esc(a.city)}</small>`}</span>`,weekday=f=>f.date?'周'+WEEK[new Date(f.date).getUTCDay()]:'';
+ const card=(f,stub,no)=>{const on=f.id===picked,late=isSoon(f);return`<li class="pass${on?' on':''}${late?' soon':''}"><button data-f="${f.id}" aria-expanded="${on}" aria-label="${esc(`${f.from.city}到${f.to.city}，${f.no||'未填编号'}，${f.date||'日期未填'}${late?'，'+wait(f.date):''}`)}"><span class="trip">${port(f)(f.from)}<i class="hop"></i>${port(f)(f.to)}</span><span class="stub">${stub}</span><span class="no">${esc(f.no||'未填编号')}　${no}</span></button>${on?`<div class="acts">${small.matches?`<button class="link" data-m="${f.id}">看航线</button>`:''}<button class="link" data-r="${f.id}">调换方向</button><button class="link" data-e="${f.id}">编辑</button></div>`:''}</li>`};
+ const head=(t,k)=>`<li class="month"><h3>${t}</h3><span>${k} 趟</span></li>`;
+ $('list').innerHTML=(soon.length?head('待出发',soon.length)+soon.map(f=>card(f,`<b>${daysTo(f.date)}</b><small>天后</small>`,`${f.date.slice(0,4)===today().slice(0,4)?'':f.date.slice(0,4)+' 年 '}${+f.date.slice(5,7)} 月 ${+f.date.slice(8)} 日 ${weekday(f)}`)).join(''):'')
+  +list.map(f=>{const m=f.date.slice(0,7),h=m===last?'':head(m?`${m.slice(0,4)} 年 ${+m.slice(5)} 月`:'日期未填',n.get(m));last=m;return h+card(f,`<b>${f.date?+f.date.slice(8):'–'}</b><small>${weekday(f)}</small>`,`${Math.round(f.km).toLocaleString('en-US')} km`)}).join('')
   +(list.length<all.length?`<li><button class="btn" id="more">看全部 ${all.length} 趟</button></li>`:'')||'<li class="none">还没有记录</li>'}
 small.addEventListener('change',()=>{placeForm();paintList()});
 
@@ -119,7 +124,7 @@ cv.addEventListener('pointerup',e=>{const tap=ptr.size===1&&moved<8;ptr.delete(e
  if(!tap&&!ptr.size&&!calm.matches){const r=trail.filter(x=>e.timeStamp-x[0]<90),dt=r.length>1?e.timeStamp-r[0][0]:0;trail=[];if(dt>0){const c=i=>Math.max(-3,Math.min(3,r.slice(1).reduce((s,x)=>s+x[i],0)/dt)),x=c(1),y=c(2);if(Math.hypot(x,y)>.05){spin={x,y,t:performance.now()};draw()}}}
  if(!tap||play)return;
  const h=hits.find(h=>Math.hypot(h.x-e.offsetX,h.y-e.offsetY)<20);
- if(h){focus=r=>r.from.iata===h.a.iata||r.to.iata===h.a.iata;tip(`${mode==='train'?h.a.city:h.a.name+' '+h.a.iata}，到访 ${h.n} 次`)}else{focus=null;$('tip').hidden=true}draw()});
+ if(h){focus=r=>r.from.iata===h.a.iata||r.to.iata===h.a.iata;tip(`${mode==='train'?h.a.city:h.a.name+' '+h.a.iata}，${h.n?`到访 ${h.n} 次`:'还没去过'}`)}else{focus=null;$('tip').hidden=true}draw()});
 cv.addEventListener('pointercancel',e=>ptr.delete(e.pointerId));
 // 触控板双指滑动转地球，捏合或 ⌘/Ctrl 滚动缩放。页面本身能上下滚时，只有横着滑才转，竖着滑留给页面
 let wheelAt=0,wheelMap=false;
@@ -128,7 +133,7 @@ cv.addEventListener('wheel',e=>{
  e.preventDefault();zoom(Math.exp(-Math.max(-60,Math.min(60,e.deltaY))*.008),e.offsetX,e.offsetY)},{passive:false});
 cv.addEventListener('keydown',e=>{const m={ArrowLeft:[40,0],ArrowRight:[-40,0],ArrowUp:[0,40],ArrowDown:[0,-40]}[e.key];if(e.key==='+'||e.key==='=')zoom(1.3);else if(e.key==='-')zoom(.77);else if(m)pan(...m);else return;e.preventDefault()});
 const tip=s=>{$('tip').textContent=s;$('tip').hidden=false};
-function focusFlight(f){stopPlay();focus=r=>r.from.iata===f.from.iata&&r.to.iata===f.to.iata;fly(target([f.from,f.to]));tip(`${f.no?f.no+'　':''}${f.from.city} → ${f.to.city}　${Math.round(f.km)} km　约 ${f.min/60|0} 时 ${f.min%60} 分`)}
+function focusFlight(f){stopPlay();focus=r=>r.from.iata===f.from.iata&&r.to.iata===f.to.iata;fly(target([f.from,f.to]));tip(`${f.no?f.no+'　':''}${f.from.city} → ${f.to.city}　${Math.round(f.km)} km　${isSoon(f)?wait(f.date):`约 ${f.min/60|0} 时 ${f.min%60} 分`}`)}
 $('zin').onclick=()=>zoom(1.4);$('zout').onclick=()=>zoom(1/1.4);$('zfit').onclick=()=>{focus=null;$('tip').hidden=true;fit()};
 $('btn3d').onclick=()=>{globe=!globe;$('btn3d').textContent=globe?'平面地图':'3D 地球';fit()};
 $('btnMode').onclick=()=>{mode=mode==='plane'?'train':'plane';year='all';$('msg').textContent='';refresh(true)};
@@ -139,7 +144,7 @@ let raf=0;
 function stopPlay(){cancelAnimationFrame(raf);play=null;$('btnPlay').textContent='回放旅程';$('btnPlay').setAttribute('aria-pressed',false)}
 $('btnPlay').onclick=()=>{
  if(play){stopPlay();$('tip').hidden=true;return draw()}
- if(!shown.length)return toast('先添加一段行程，才能回放');
+ if(!shown.length)return toast(soon.length?'还没有飞过的行程，飞完再来回放':'先添加一段行程，才能回放');
  if(small.matches)toMap();focus=null;shoot.clear();fit();play={done:new Set(),r:null,t:0};$('btnPlay').textContent='停止回放';$('btnPlay').setAttribute('aria-pressed',true);
  const fs=shown,dur=Math.max(700,Math.min(1500,24000/fs.length));let i=0,t0=performance.now()+900;
  const step=now=>{const f=fs[i],t=Math.max(0,Math.min(1,(now-t0)/dur));play.r={from:f.from,to:f.to};play.t=t<.5?2*t*t:1-(-2*t+2)**2/2;tip(`${i+1}/${fs.length}　${f.date||'日期未填'}　${f.from.city} → ${f.to.city}`);
@@ -177,29 +182,30 @@ function add(list){closeAdd();db.flights=db.flights.filter(f=>!f.demo).concat(li
 // 调换出发和到达，新航线会按正确方向重新射出；同航班号下次也沿用这个方向
 function flipFlight(id){const f=db.flights.find(x=>x.id===id);if(!f)return;[f.from,f.to]=[f.to,f.from];save();refresh(true,[id]);toast(`已改为 ${APS.get(f.from).city} → ${APS.get(f.to).city}`)}
 function remove(ids){const gone=db.flights.filter(f=>ids.includes(f.id));db.flights=db.flights.filter(f=>!ids.includes(f.id));save();refresh();toast('已删除',()=>{db.flights.push(...gone);save();refresh()})}
-$('fdate').max=today();$('fdate').value=today();
+$('fdate').max=today(AHEAD);$('fdate').value=today();
 $('addForm').onsubmit=async e=>{e.preventDefault();const no=normNo($('fno').value),date=$('fdate').value,msg=$('msg');msg.textContent='';
- if(!okDate(date))return msg.textContent='日期不能晚于今天。';
+ if(!okDate(date))return msg.textContent=FAR;
  if(mode==='train')return editDlg({no,date,mode:'train'});
  if(!validNo(no))return msg.textContent='航班号格式是航司代码加数字，例如 MU5401。';
  $('btnAdd').disabled=true;$('btnAdd').textContent='正在查询';$('addForm').classList.add('busy');const r=await lookup(no);$('btnAdd').disabled=false;$('btnAdd').textContent=mode==='train'?'选择起终点':'生成航线';$('addForm').classList.remove('busy');
  if(r.err)return editDlg({no,date,mode:'plane'},r.err==='none'?'没有查到这个航班，选一下起降地就能生成航线。以后再输入同一个航班号会自动记住。':'暂时连不上航班数据库，可以先手动选起降地。');
  const f=mk(no,date,r.stops[0],r.stops.at(-1));mode='plane';add([f]);$('fno').value='';$('fno').focus();
  if(r.stops.length>2)return editDlg(f,'这个航班有经停，如果只坐了其中一段，请改一下起降地：'+r.stops.map(s=>APS.get(s).city).join(' → '));
- toast(`${no}：${APS.get(f.from).city} → ${APS.get(f.to).city}`,()=>{db.flights=db.flights.filter(x=>x.id!==f.id);save();refresh()},()=>flipFlight(f.id));
+ toast(`${no}：${APS.get(f.from).city} → ${APS.get(f.to).city}${isSoon(f)?'，'+wait(date):''}`,()=>{db.flights=db.flights.filter(x=>x.id!==f.id);save();refresh()},()=>flipFlight(f.id));
 };
 $('btnManual').onclick=()=>editDlg({no:normNo($('fno').value),date:$('fdate').value,mode});
+const anyOf=id=>[...soon,...shown].find(x=>x.id===id);
 $('list').onclick=e=>{const g=k=>e.target.closest(`[data-${k}]`)?.dataset[k],r=g('r'),d=g('e'),f=g('f'),m=g('m');
  if(r)return flipFlight(r);if(d)return editDlg(db.flights.find(x=>x.id===d));
  if(e.target.closest('#more')){allShown=true;return paintList()}
- if(m){focusFlight(shown.find(x=>x.id===m));return toMap()}
- if(f){picked=picked===f?'':f;paintList();$('list').querySelector(`[data-f="${f}"]`)?.focus({preventScroll:true});if(!small.matches){if(picked)focusFlight(shown.find(x=>x.id===f));else{focus=null;$('tip').hidden=true;fit()}}}};
+ if(m){focusFlight(anyOf(m));return toMap()}
+ if(f){picked=picked===f?'':f;paintList();$('list').querySelector(`[data-f="${f}"]`)?.focus({preventScroll:true});if(!small.matches){if(picked)focusFlight(anyOf(f));else{focus=null;$('tip').hidden=true;fit()}}}};
 
 function search(q){q=q.trim().toLowerCase();if(!q)return[];const s=[];for(const a of APS.values()){const i=a.iata.toLowerCase(),t=[a.city,a.name,a.mun,a.en].map(x=>x.toLowerCase());let p=i===q?0:t[0]===q||t[2]===q?1:t.some(x=>x.startsWith(q))?2:t.some(x=>x.includes(q))||cname(a.cc)===q?3:9;if(p<9)s.push([p+(a.name.startsWith(a.city)&&/[\u4e00-\u9fff]/.test(a.city)?0:.5),a])}return s.sort((a,b)=>a[0]-b[0]).slice(0,6).map(x=>x[1])}
 function editDlg(f,note=''){
  const tr=f.mode==='train',lab=a=>a?(tr?a.city:`${a.name} ${a.iata}`):'',pick={from:f.from,to:f.to};
  open(`<h2>${f.id?'修改行程':tr?'添加火车':'手动添加航班'}</h2>${note?`<p>${esc(note)}</p>`:''}
- <form id="ef" autocomplete="off" style="display:grid;gap:8px"><div class="two"><div><label for="eNo">${tr?'车次':'航班号'}</label><input id="eNo" maxlength="12" value="${esc(f.no)}"></div><div><label for="eDate">日期</label><input id="eDate" type="date" max="${today()}" value="${esc(f.date)}"></div></div>
+ <form id="ef" autocomplete="off" style="display:grid;gap:8px"><div class="two"><div><label for="eNo">${tr?'车次':'航班号'}</label><input id="eNo" maxlength="12" value="${esc(f.no)}"></div><div><label for="eDate">日期</label><input id="eDate" type="date" max="${today(AHEAD)}" value="${esc(f.date)}"></div></div>
  ${['from','to'].map(k=>`<label for="e_${k}">${k==='from'?'出发':'到达'}（城市${tr?'':'、机场名或三字码'}）</label><input id="e_${k}" value="${esc(lab(APS.get(f[k])))}" placeholder="${k==='from'?'成都':'吉隆坡'}"><div class="sug" id="s_${k}"></div>`).join('')}
  <button type="button" class="link" id="eSwap" style="justify-self:start">交换出发和到达</button>
  <label for="eMin">时长（分钟，留空自动估算）</label><input id="eMin" type="number" min="1" max="6000" value="${f.min||''}">
@@ -211,7 +217,7 @@ function editDlg(f,note=''){
   i.onkeydown=e=>{if(e.key==='Enter'&&!pick[k]){e.preventDefault();const a=search(i.value)[0];if(a)set(a)}}}
  $('eSwap').onclick=()=>{[pick.from,pick.to]=[pick.to,pick.from];[$('e_from').value,$('e_to').value]=[$('e_to').value,$('e_from').value];$('s_from').innerHTML=$('s_to').innerHTML=''};
  if(f.id)$('eDel').onclick=()=>{dlg.close();remove([f.id])};
- $('ef').onsubmit=e=>{e.preventDefault();const date=$('eDate').value;if(!pick.from||!pick.to)return $('eMsg').textContent='请从搜索结果里选好出发和到达。';if(pick.from===pick.to||tr&&APS.get(pick.from).city===APS.get(pick.to).city)return $('eMsg').textContent='出发和到达不能相同。';if(!okDate(date))return $('eMsg').textContent='日期不能晚于今天。';
+ $('ef').onsubmit=e=>{e.preventDefault();const date=$('eDate').value;if(!pick.from||!pick.to)return $('eMsg').textContent='请从搜索结果里选好出发和到达。';if(pick.from===pick.to||tr&&APS.get(pick.from).city===APS.get(pick.to).city)return $('eMsg').textContent='出发和到达不能相同。';if(!okDate(date))return $('eMsg').textContent=FAR;
   const n={no:normNo($('eNo').value),date,from:pick.from,to:pick.to,min:Math.round(+$('eMin').value)||est(pick.from,pick.to,f.mode)};dlg.close();
   if(f.id){db.flights=db.flights.map(x=>x.id===f.id?{...x,...n,demo:false}:x);save();refresh()}else{add([{id:uid(),mode:f.mode,demo:false,...n}]);$('fno').value=''}};
 }
@@ -244,11 +250,11 @@ $('btnData').onclick=()=>{open(`<h2>备份与恢复</h2><p>${acct?'行程已存�
 /* ---------- 分享图 ---------- */
 const loadImg=async s=>{const i=new Image();i.src=s;await i.decode();return i};
 $('btnShare').onclick=async()=>{
- if(!shown.length)return toast('先添加一段行程，才能生成分享图');
+ if(!shown.length)return toast(soon.length?'还没有飞过的行程，飞完再来生成':'先添加一段行程，才能生成分享图');
  try{await Promise.all(['200 40px Saira','500 40px Saira'].map(f=>document.fonts.load(f,'0')));
- const W=1080,H=1800,MH=1010,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d'),k=colors(),F='Saira,"PingFang SC","Microsoft YaHei",sans-serif',as=scene.airports.map(x=>x.a);
+ const W=1080,H=1800,MH=1010,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d'),k=colors(),F='Saira,"PingFang SC","Microsoft YaHei",sans-serif',past={routes:scene.routes.filter(r=>!r.soon),airports:scene.airports.filter(x=>x.n)},as=past.airports.map(x=>x.a);
  // 地图按较小的尺寸绘制再放大，让地名在手机上也看得清；镜头尽量贴近航线
- const Z=1.85,mw=W/Z,mh=MH/Z;g.fillStyle=k.bg;g.fillRect(0,0,W,H);g.save();g.translate(0,110);g.scale(Z,Z);g.beginPath();g.rect(0,0,mw,mh);g.clip();drawMap(g,{W:mw,H:mh,view:globe?fitGlobe(as,mw,mh,50,50,2.4):fitFlat(as,mw,mh,80,70),globe,codes:mode==='plane',...scene,colors:k,now:0,still:true});g.restore();
+ const Z=1.85,mw=W/Z,mh=MH/Z;g.fillStyle=k.bg;g.fillRect(0,0,W,H);g.save();g.translate(0,110);g.scale(Z,Z);g.beginPath();g.rect(0,0,mw,mh);g.clip();drawMap(g,{W:mw,H:mh,view:globe?fitGlobe(as,mw,mh,50,50,2.4):fitFlat(as,mw,mh,80,70),globe,codes:mode==='plane',...past,colors:k,now:0,still:true});g.restore();
  let q=g.createLinearGradient(0,110,0,230);q.addColorStop(0,k.bg);q.addColorStop(1,k.bg+'00');g.fillStyle=q;g.fillRect(0,110,W,120);q=g.createLinearGradient(0,MH-50,0,MH+110);q.addColorStop(0,k.bg+'00');q.addColorStop(1,k.bg);g.fillStyle=q;g.fillRect(0,MH-50,W,161);
  g.textBaseline='alphabetic';const T=(s,x,y,f,col,w)=>{g.font=f+' '+F;g.fillStyle=col;g.fillText(s,x,y,w)};let x=70;
  if(db.avatar){const a=await loadImg(db.avatar),z=72/Math.min(a.width,a.height);g.save();g.beginPath();g.arc(106,90,36,0,TAU);g.clip();g.drawImage(a,106-a.width*z/2,90-a.height*z/2,a.width*z,a.height*z);g.restore();x=164}
@@ -267,5 +273,12 @@ $('btnShare').onclick=async()=>{
 placeForm();
 setSkin();
 refresh(true,db.flights.map(f=>f.id));
+// 出发日到了：待出发的行程自动转成记录。页面开着过夜，或隔几天再打开都会算到
+const SEEN=KEY+'-seen';
+function newDay(){let last='';try{last=localStorage.getItem(SEEN)||'';localStorage.setItem(SEEN,today())}catch{}
+ if(!last||last>=today())return;$('fdate').max=today(AHEAD);if($('fdate').value===last)$('fdate').value=today();
+ const l=db.flights.filter(f=>f.date>last&&!isSoon(f)).map(full).sort(byDate);refresh(l.length>0,l.map(f=>f.id));
+ if(l.length)toast(l.length===1?`${l[0].from.city} → ${l[0].to.city} 已计入里程`:`${l.length} 趟待出发的行程已计入里程`)}
+newDay();setInterval(newDay,6e4);document.addEventListener('visibilitychange',()=>{if(!document.hidden)newDay()});
 {const s=document.createElement('script');s.src='data/countries.js?v=1';s.onload=()=>{lightUp(visited);draw()};document.head.append(s)} // 轮廓只影响点亮效果，不挡首屏
 $('noscript').remove();

@@ -141,6 +141,7 @@ function drawMap(ctx,o){
   if(o.play&&!o.play.done.has(r.k))continue;
   const dim=o.focus&&!o.focus(r),f=curve(r,o),st=o.shoot?.get(r.k);let e=1;
   if(st!==undefined){const p=(o.now-st)/1300;if(p<=0)continue;e=p<1?1-(1-p)**3:1}
+  if(r.soon){ctx.setLineDash([2,7]);ctx.strokeStyle=c.acc2;ctx.lineWidth=1.5;ctx.globalAlpha=dim?.15:.75;for(const q of copies){trace(f,q,0,e,48);ctx.stroke()}ctx.setLineDash([]);continue}
   for(const q of copies){
    trace(f,q,0,e,48);ctx.strokeStyle=c.acc;ctx.globalAlpha=dim?.04:.07+r.hot*.13;ctx.lineWidth=6+r.hot*7;ctx.stroke();ctx.globalAlpha=dim?.14:.5+r.hot*.5;ctx.lineWidth=1.1+r.hot*1.9;ctx.stroke();
    if(e<1)spark(f(e,q),3.4);
@@ -153,7 +154,7 @@ function drawMap(ctx,o){
   let x,y,al=1;if(o.globe){const p=o.gp(vec(a.lon,a.lat));if(p[2]<=.03)continue;[x,y]=p;al=Math.min(1,p[2]*4)}else{const m=merc(a.lon,a.lat);x=(m[0]+q-v.x)*v.k+W/2;y=(m[1]-v.y)*v.k+H/2}
   if(x<-20||x>W+20||y<-20||y>H+20)continue;
   if(!o.still){const p=(t*.42+i*.29)%1;ctx.globalAlpha=(1-p)*.7*al;ctx.strokeStyle=c.acc;ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(x,y,3+p*(12+Math.min(n,10)*1.3),0,TAU);ctx.stroke()}
-  const s=Math.min(5,2.6+n*.2);ctx.globalAlpha=al;ctx.fillStyle=c.acc2;ctx.beginPath();ctx.arc(x,y,s,0,TAU);ctx.fill();hits.push({x,y,a,n,al});boxes.push([x-s,y-s,x+s,y+s]);
+  const s=Math.min(5,2.6+n*.2);ctx.globalAlpha=al;ctx.beginPath();ctx.arc(x,y,s,0,TAU);if(n){ctx.fillStyle=c.acc2;ctx.fill()}else{ctx.fillStyle=c.bg;ctx.fill();ctx.strokeStyle=c.acc2;ctx.lineWidth=1.3;ctx.stroke()}hits.push({x,y,a,n,al});boxes.push([x-s,y-s,x+s,y+s]);
  }});
  for(const h of hits){const name=o.codes?h.a.city+' '+h.a.iata:h.a.city,w=ctx.measureText(name).width;
   for(const[lx,ly]of[[h.x+11,h.y],[h.x-11-w,h.y],[h.x-w/2,h.y+17],[h.x-w/2,h.y-17]]){const b=[lx-2,ly-8,lx+w+2,ly+8];if(boxes.some(e=>b[0]<e[2]&&b[2]>e[0]&&b[1]<e[3]&&b[3]>e[1]))continue;
