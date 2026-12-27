@@ -84,21 +84,23 @@ small.addEventListener('change',()=>{placeForm();paintList()});
 function size(){const r=cv.getBoundingClientRect();return[r.width,r.height]}
 const pads=W=>innerWidth>1000?[Math.min(350,W*.3),110]:[46,60];
 const target=a=>{const[W,H]=size(),p=pads(W);return globe?fitGlobe(a,W,H,...p,innerWidth>1000?1.6:1.85):fitFlat(a,W,H,...p)};
-function touch(){tween=null;sway=null;idleAt=performance.now()}
-function fly(to,dur=1100){sway=null;if(!view||calm.matches||('r'in to)!==('r'in view)){view=to;tween=null}else tween={a:{...view},b:to,t0:performance.now(),dur};draw()}
+let spin=null; // 松手后的惯性
+function touch(){spin=null;tween=null;sway=null;idleAt=performance.now()}
+function fly(to,dur=1100){spin=null;sway=null;if(!view||calm.matches||('r'in to)!==('r'in view)){view=to;tween=null}else tween={a:{...view},b:to,t0:performance.now(),dur};draw()}
 function fit(){fly(target(scene.airports.map(x=>x.a)))}
 function camera(now){
  if(tween){const p=Math.min(1,(now-tween.t0)/tween.dur),e=p<.5?4*p**3:1-(-2*p+2)**3/2,{a,b}=tween,mix=(x,y)=>x+(y-x)*e,near=(d,m)=>((d+m/2)%m+m)%m-m/2;
   view='r'in b?{lon:a.lon+near(b.lon-a.lon,360)*e,lat:mix(a.lat,b.lat),r:a.r*(b.r/a.r)**e}:{x:(a.x+near(b.x-a.x,1)*e+1)%1,y:mix(a.y,b.y),k:a.k*(b.k/a.k)**e};
   if(p>=1){tween=null;idleAt=now}}
+ else if(spin){const dt=Math.min(50,now-spin.t),k=Math.exp(-dt/320),{x,y}=spin;spin.t=now;slide(x*dt,y*dt);spin.x*=k;spin.y*=k;idleAt=now;if(Math.hypot(spin.x,spin.y)<.012)spin=null}
  else if(globe&&!calm.matches&&!focus&&!play&&!ptr.size&&now-idleAt>1500){ // 围绕航线缓慢摆动，不会转到背面看不见
   sway??={lon:view.lon,t:now};view={...view,lon:sway.lon+11*Math.sin((now-sway.t)/8000)}}
 }
 let queued=false,onScreen=true,baseKey='';const base=document.createElement('canvas');
 function draw(){if(queued)return;queued=true;requestAnimationFrame(now=>{queued=false;if(!view)return;camera(now);
- const[W,H]=size(),d=Math.min(2,devicePixelRatio||1),pw=Math.round(W*d),ph=Math.round(H*d);if(!pw||!ph)return;
+ const[W,H]=size(),d=Math.min(2,devicePixelRatio||1,Math.max(1,Math.sqrt(4e6/(W*H)))),pw=Math.round(W*d),ph=Math.round(H*d);if(!pw||!ph)return;
  if(cv.width!==pw||cv.height!==ph){cv.width=base.width=pw;cv.height=base.height=ph;baseKey=''}
- const o={W,H,view,globe,...scene,colors:colors(),focus,play,shoot,now,still:calm.matches,base},key=JSON.stringify([view,globe,W,H,db.skin,litKey]);
+ const o={W,H,d,view,globe,...scene,colors:colors(),focus,play,shoot,now,still:calm.matches,base},key=JSON.stringify([view,globe,W,H,db.skin,litKey]);
  if(key!==baseKey){baseKey=key;const g=base.getContext('2d');g.setTransform(d,0,0,d,0,0);drawBase(g,o)}
  ctx.setTransform(d,0,0,d,0,0);hits=drawMap(ctx,o);if(!calm.matches&&onScreen&&!document.hidden)draw()})}
 new IntersectionObserver(e=>{onScreen=e.at(-1).isIntersecting;if(onScreen)draw()}).observe(cv);
@@ -106,18 +108,24 @@ document.addEventListener('visibilitychange',()=>draw());calm.addEventListener('
 new ResizeObserver(()=>{if(view){tween=null;sway=null;view=target(scene.airports.map(x=>x.a));draw()}}).observe($('mapcard'));
 
 /* ---------- 地图交互 ---------- */
-const ptr=new Map();let moved=0;
+const ptr=new Map();let moved=0,trail=[];
 function zoom(f,x,y){touch();const[W,H]=size();x??=W/2;y??=H/2;if(globe)view={...view,r:Math.max(90,Math.min(4000,view.r*f))};else{const k=Math.max(W*.4,Math.min(60000,view.k*f)),q=1/view.k-1/k;view={x:(view.x+(x-W/2)*q+1)%1,y:view.y+(y-H/2)*q,k}}draw()}
-function pan(dx,dy){touch();view=globe?{...view,lon:view.lon-dx/view.r/RAD,lat:Math.max(-85,Math.min(85,view.lat+dy/view.r/RAD))}:{...view,x:((view.x-dx/view.k)%1+1)%1,y:Math.max(.05,Math.min(.95,view.y-dy/view.k))};draw()}
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.offsetX,e.offsetY]);if(ptr.size===1)moved=0;touch()});
+function pan(dx,dy){touch();slide(dx,dy);draw()}
+function slide(dx,dy){view=globe?{...view,lon:view.lon-dx/view.r/RAD,lat:Math.max(-85,Math.min(85,view.lat+dy/view.r/RAD))}:{...view,x:((view.x-dx/view.k)%1+1)%1,y:Math.max(.05,Math.min(.95,view.y-dy/view.k))}}
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.offsetX,e.offsetY]);if(ptr.size===1)moved=0;trail=[];touch()});
 cv.addEventListener('pointermove',e=>{const p=ptr.get(e.pointerId);if(!p)return;const dx=e.offsetX-p[0],dy=e.offsetY-p[1],o=[...ptr].find(([i])=>i!==e.pointerId)?.[1];moved+=Math.abs(dx)+Math.abs(dy);
- if(o){const a=Math.hypot(p[0]-o[0],p[1]-o[1]),b=Math.hypot(e.offsetX-o[0],e.offsetY-o[1]);if(a>5)zoom(b/a,(o[0]+e.offsetX)/2,(o[1]+e.offsetY)/2)}else pan(dx,dy);ptr.set(e.pointerId,[e.offsetX,e.offsetY])});
-cv.addEventListener('pointerup',e=>{const tap=ptr.size===1&&moved<8;ptr.delete(e.pointerId);touch();if(!tap||play)return;
+ if(o){const a=Math.hypot(p[0]-o[0],p[1]-o[1]),b=Math.hypot(e.offsetX-o[0],e.offsetY-o[1]);if(a>5)zoom(b/a,(o[0]+e.offsetX)/2,(o[1]+e.offsetY)/2)}else{pan(dx,dy);trail.push([e.timeStamp,dx,dy]);if(trail.length>12)trail.shift()}ptr.set(e.pointerId,[e.offsetX,e.offsetY])});
+cv.addEventListener('pointerup',e=>{const tap=ptr.size===1&&moved<8;ptr.delete(e.pointerId);touch();
+ if(!tap&&!ptr.size&&!calm.matches){const r=trail.filter(x=>e.timeStamp-x[0]<90),dt=r.length>1?e.timeStamp-r[0][0]:0;trail=[];if(dt>0){const c=i=>Math.max(-3,Math.min(3,r.slice(1).reduce((s,x)=>s+x[i],0)/dt)),x=c(1),y=c(2);if(Math.hypot(x,y)>.05){spin={x,y,t:performance.now()};draw()}}}
+ if(!tap||play)return;
  const h=hits.find(h=>Math.hypot(h.x-e.offsetX,h.y-e.offsetY)<20);
  if(h){focus=r=>r.from.iata===h.a.iata||r.to.iata===h.a.iata;tip(`${mode==='train'?h.a.city:h.a.name+' '+h.a.iata}，到访 ${h.n} 次`)}else{focus=null;$('tip').hidden=true}draw()});
 cv.addEventListener('pointercancel',e=>ptr.delete(e.pointerId));
-// 普通滚轮留给页面，⌘/Ctrl 滚动或触控板捏合才缩放
-cv.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();zoom(Math.exp(-Math.max(-60,Math.min(60,e.deltaY))*.008),e.offsetX,e.offsetY)},{passive:false});
+// 触控板双指滑动转地球，捏合或 ⌘/Ctrl 滚动缩放。页面本身能上下滚时，只有横着滑才转，竖着滑留给页面
+let wheelAt=0,wheelMap=false;
+cv.addEventListener('wheel',e=>{
+ if(!e.ctrlKey&&!e.metaKey){const u=e.deltaMode?16:1,x=e.deltaX*u,y=e.deltaY*u;if(e.timeStamp-wheelAt>180)wheelMap=document.documentElement.scrollHeight<=innerHeight+1||Math.abs(x)>Math.abs(y);wheelAt=e.timeStamp;if(wheelMap){e.preventDefault();pan(-x,-y)}return}
+ e.preventDefault();zoom(Math.exp(-Math.max(-60,Math.min(60,e.deltaY))*.008),e.offsetX,e.offsetY)},{passive:false});
 cv.addEventListener('keydown',e=>{const m={ArrowLeft:[40,0],ArrowRight:[-40,0],ArrowUp:[0,40],ArrowDown:[0,-40]}[e.key];if(e.key==='+'||e.key==='=')zoom(1.3);else if(e.key==='-')zoom(.77);else if(m)pan(...m);else return;e.preventDefault()});
 const tip=s=>{$('tip').textContent=s;$('tip').hidden=false};
 function focusFlight(f){stopPlay();focus=r=>r.from.iata===f.from.iata&&r.to.iata===f.to.iata;fly(target([f.from,f.to]));tip(`${f.no?f.no+'　':''}${f.from.city} → ${f.to.city}　${Math.round(f.km)} km　约 ${f.min/60|0} 时 ${f.min%60} 分`)}
