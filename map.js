@@ -105,14 +105,14 @@ else col=vec4(line,.8);}`));
    for(const[x,y]of d>1.2?[[0,0],[1/d,0]]:[[0,0]]){gl.uniform2f(U.off,x,y);gl.drawArrays(gl.LINES,0,st.nc)}}
   return st&&!gl.isContextLost()?cv:null};
 })();
-let glSlow=0; // 有的电脑 WebGL 是软件模拟的，反而更慢：慢了几次就改回 Canvas 画法
+let glSlow=0; // 有的电脑 WebGL 是软件模拟的，反而更慢：连续慢几次就改回 Canvas 画法
 function drawBase(g,o){
  const{W,H,view:v,colors:c}=o;g.fillStyle=c.bg;g.fillRect(0,0,W,H);
  if(o.globe){
   const gp=globeProj(v,W,H),R=v.r;
   let gr=g.createRadialGradient(W/2,H/2,R*.96,W/2,H/2,R*1.16);gr.addColorStop(0,c.acc+'44');gr.addColorStop(.25,c.acc+'16');gr.addColorStop(1,c.acc+'00');g.fillStyle=gr;g.beginPath();g.arc(W/2,H/2,R*1.16,0,TAU);g.fill();
   gr=g.createRadialGradient(W/2-R*.3,H/2-R*.4,R*.1,W/2,H/2,R);gr.addColorStop(0,'#1b1e20');gr.addColorStop(1,'#0d0f10');g.fillStyle=gr;g.beginPath();g.arc(W/2,H/2,R,0,TAU);g.fill();g.strokeStyle=c.acc;g.globalAlpha=.4;g.lineWidth=1;g.stroke();g.globalAlpha=1;
-  const t0=performance.now(),fast=o.d&&glSlow<4&&glGlobe(o);if(fast){g.drawImage(fast,0,0,W,H);if(performance.now()-t0>12)glSlow++;return}
+  const t0=performance.now(),fast=o.d&&glSlow<4&&glGlobe(o);if(fast){g.drawImage(fast,0,0,W,H);glSlow=performance.now()-t0>12?glSlow+1:0;return}
   g.fillStyle=c.dot;const a=v.lon*RAD,b=v.lat*RAD,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),D=landDots,s0=Math.max(1,Math.min(3.2,R/230)),bin=[[],[],[],[],[],[]];
   for(let i=0;i<D.length;i+=3){const d=D[i]*ca+D[i+1]*sa,z=D[i+2]*sb+d*cb;if(z<=.02)continue;const x=W/2+R*(D[i+1]*ca-D[i]*sa),y=H/2-R*(D[i+2]*cb-d*sb);if(x<0||x>W||y<0||y>H)continue;bin[(z>.6?2:z>.28?1:0)+(litDots?.[i/3]?3:0)].push(x,y)}
   bin.forEach((p,j)=>{g.fillStyle=j>2?c.acc:c.dot;g.globalAlpha=[.35,.7,1,.3,.55,.72][j];const s=s0*[.7,.9,1][j%3];for(let i=0;i<p.length;i+=2)g.fillRect(p[i]-s/2,p[i+1]-s/2,s,s)});
